@@ -27,12 +27,8 @@ import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.PushPin
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -72,10 +68,11 @@ fun ClipboardPanel(
         else items.filter { it.content.contains(search.trim(), ignoreCase = true) }
     }
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
         // Search + actions row
         Row(
             modifier = Modifier
@@ -219,30 +216,78 @@ fun ClipboardPanel(
     }
 
     if (showAddDialog) {
-        AlertDialog(
-            onDismissRequest = { showAddDialog = false },
-            title = { Text("Добавить в буфер") },
-            text = {
-                OutlinedTextField(
-                    value = manualText,
-                    onValueChange = { manualText = it },
-                    label = { Text("Фрагмент текста") },
-                    maxLines = 4,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (manualText.isNotBlank()) onAddManualClip(manualText)
-                        showAddDialog = false
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.shadowColor.copy(alpha = 0.35f))
+                .clickable { showAddDialog = false },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.surfaceColor)
+                    .border(0.8.dp, palette.accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .clickable(enabled = false) {}
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Добавить запись в буфер", color = palette.keyText, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(52.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.keyBg)
+                        .border(0.6.dp, palette.borderColor, RoundedCornerShape(6.dp))
+                        .padding(6.dp)
+                ) {
+                    if (manualText.isEmpty()) {
+                        Text("Введите или вставьте текст…", color = palette.hintText, fontSize = 11.sp)
                     }
-                ) { Text("Добавить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddDialog = false }) { Text("Отмена") }
+                    BasicTextField(
+                        value = manualText,
+                        onValueChange = { manualText = it },
+                        textStyle = TextStyle(color = palette.keyText, fontSize = 11.5.sp),
+                        cursorBrush = SolidColor(palette.accent),
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.modifierBg)
+                            .clickable { showAddDialog = false },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Отмена", color = palette.modifierText, fontSize = 11.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.accent)
+                            .clickable {
+                                if (manualText.isNotBlank()) onAddManualClip(manualText)
+                                showAddDialog = false
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Добавить", color = palette.accentText, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
             }
-        )
+        }
+    }
     }
 }
 

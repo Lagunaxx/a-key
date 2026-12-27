@@ -18,6 +18,13 @@ data class UnicodeBlock(
     val title: String
 )
 
+data class SymbolPreset(
+    val id: String,
+    val title: String,
+    val row1: List<String>,
+    val row2: List<String>
+)
+
 object UnicodeCatalog {
     val frequentRows: List<List<String>> = listOf(
         listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "0"),
@@ -25,6 +32,69 @@ object UnicodeCatalog {
         listOf("(", ")", "[", "]", "{", "}", "<", ">", "/", "\\"),
         listOf("-", "—", "_", "+", "=", "*", ":", ";", "\"", "'"),
         listOf("«", "»", "…", "•", "°", "±", "×", "÷", "←", "→")
+    )
+
+    val customPresets: List<SymbolPreset> = listOf(
+        SymbolPreset(
+            id = "default",
+            title = "Базовый",
+            row1 = DEFAULT_CUSTOM_SYMBOL_ROW_1,
+            row2 = DEFAULT_CUSTOM_SYMBOL_ROW_2
+        ),
+        SymbolPreset(
+            id = "box",
+            title = "Псевдографика",
+            row1 = listOf("─", "│", "┌", "┐", "└", "┘", "├", "┤", "┬", "┴"),
+            row2 = listOf("┼", "═", "║", "╔", "╗", "╚", "╝", "░", "▓", "█")
+        ),
+        SymbolPreset(
+            id = "science",
+            title = "Научные",
+            row1 = listOf("∑", "∏", "∫", "√", "∂", "∇", "∆", "∞", "≈", "≠"),
+            row2 = listOf("≤", "≥", "±", "×", "÷", "≡", "∝", "∠", "⊥", "∥")
+        ),
+        SymbolPreset(
+            id = "logic",
+            title = "Логика",
+            row1 = listOf("∀", "∃", "∄", "∈", "∉", "∅", "⊂", "⊃", "⊆", "∪"),
+            row2 = listOf("∩", "∧", "∨", "¬", "⇒", "⇔", "⇐", "∴", "∵", "ℕ")
+        ),
+        SymbolPreset(
+            id = "greek",
+            title = "Греческий",
+            row1 = listOf("α", "β", "γ", "δ", "ε", "θ", "λ", "μ", "π", "σ"),
+            row2 = listOf("τ", "φ", "ψ", "ω", "Δ", "Θ", "Λ", "Σ", "Φ", "Ω")
+        ),
+        SymbolPreset(
+            id = "currency",
+            title = "Валюты",
+            row1 = listOf("₽", "$", "€", "£", "¥", "₴", "₸", "₺", "₹", "₩"),
+            row2 = listOf("₿", "¢", "₪", "₫", "₱", "¤", "ƒ", "%", "‰", "№")
+        ),
+        SymbolPreset(
+            id = "scripts",
+            title = "Индексы и дроби",
+            row1 = listOf("⁰", "¹", "²", "³", "⁴", "⁵", "ⁿ", "⁺", "⁻", "°"),
+            row2 = listOf("₀", "₁", "₂", "₃", "₄", "½", "⅓", "⅔", "¼", "¾")
+        ),
+        SymbolPreset(
+            id = "tech",
+            title = "Клавиши",
+            row1 = listOf("⌘", "⌥", "⌃", "⇧", "⌫", "⌦", "⏎", "⎋", "␣", "⇥"),
+            row2 = listOf("⌀", "⌂", "⌛", "⌨", "←", "↑", "→", "↓", "↔", "↕")
+        ),
+        SymbolPreset(
+            id = "typo",
+            title = "Типографика",
+            row1 = listOf("«", "»", "„", "“", "”", "‚", "‘", "’", "‹", "›"),
+            row2 = listOf("§", "¶", "†", "‡", "№", "…", "—", "–", "·", "•")
+        ),
+        SymbolPreset(
+            id = "geom",
+            title = "Геометрия",
+            row1 = listOf("■", "□", "▪", "●", "○", "◉", "◆", "◇", "▲", "▼"),
+            row2 = listOf("△", "▽", "◀", "▶", "✓", "✗", "★", "☆", "♥", "⚠")
+        )
     )
 
     val blocks: List<UnicodeBlock> = listOf(

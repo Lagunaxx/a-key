@@ -97,12 +97,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.example.ai.configureAppCheck
 import com.example.data.EditorMetrics
 import com.example.data.KeyboardTab
 import com.example.data.ModifierState
+import com.example.data.PredictionSuggestion
+import com.example.data.SuggestionKind
 import com.example.ime.KeyboardAction
 import com.example.ime.KeyboardInputBridge
 import com.example.ime.KlavishaInputMethodService
+import com.example.ime.parseInputContext
 import com.example.ui.keyboard.KeyboardRoot
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.launch
@@ -110,6 +114,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Must run before setContent, ViewModels, or any Firebase operations.
+        configureAppCheck(this, intent)
         enableEdgeToEdge()
         setContent {
             val app = application as KlavishaApp
@@ -143,6 +149,7 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
         initial = com.example.data.KeyboardSettings()
     )
     val clipboardItems by app.container.clipboardRepository.items.collectAsState(initial = emptyList())
+    val predictionState by app.container.predictionEngine.uiState.collectAsState()
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val hostView = LocalView.current
@@ -227,6 +234,25 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
         testValue = TextFieldValue(newText, TextRange(newCursor))
     }
 
+    val previewInputContext by remember(testValue) {
+        derivedStateOf {
+            val cursor = testValue.selection.end.coerceIn(0, testValue.text.length)
+            parseInputContext(testValue.text.substring(0, cursor), isPasswordField = false)
+        }
+    }
+
+    androidx.compose.runtime.LaunchedEffect(previewInputContext, settings, showPreviewKeyboard) {
+        if (showPreviewKeyboard) {
+            app.container.predictionEngine.requestPredictions(previewInputContext, settings)
+        }
+    }
+
+    fun safeOffsetByCodePoints(text: String, index: Int, offset: Int): Int =
+        runCatching { text.offsetByCodePoints(index.coerceIn(0, text.length), offset) }
+            .getOrElse { (index + offset).coerceIn(0, text.length) }
+
+    val currentSettings by androidx.compose.runtime.rememberUpdatedState(settings)
+
     val localBridge = remember {
         object : KeyboardInputBridge {
             override val imeAction: Int = EditorInfo.IME_ACTION_DONE
@@ -251,8 +277,19 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                 val s = sel.min.coerceIn(0, testValue.text.length)
                 var e = sel.max.coerceIn(s, testValue.text.length)
                 if (modifiers.insertOvr && s == e && e < testValue.text.length && testValue.text[e] != '\n') {
-                    val cpLen = Character.charCount(testValue.text.codePointAt(e))
+                    val cpLen = runCatching { Character.charCount(testValue.text.codePointAt(e)) }.getOrDefault(1)
                     e = (e + cpLen).coerceAtMost(testValue.text.length)
+                }
+                if (text.length == 1 && (text[0].isWhitespace() || text[0] in ".,!?;:")) {
+                    val ctx = parseInputContext(testValue.text.substring(0, s), false)
+                    if (ctx.activeWord.isNotEmpty()) {
+                        app.container.predictionEngine.learnCommittedWord(
+                            word = ctx.activeWord,
+                            previousWord = ctx.previousWord,
+                            settings = currentSettings,
+                            isPasswordField = false
+                        )
+                    }
                 }
                 replaceRange(s, e, text)
                 clearOneShotMods()
@@ -262,6 +299,27 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                 val sel = testValue.selection
                 replaceRange(sel.min, sel.max, emoji)
                 scope.launch { app.container.settingsRepository.recordRecentEmoji(emoji) }
+            }
+
+            override fun commitSuggestion(suggestion: PredictionSuggestion) {
+                val t = testValue.text
+                val s = testValue.selection.min.coerceIn(0, t.length)
+                val e = testValue.selection.max.coerceIn(s, t.length)
+                val ctx = parseInputContext(t.substring(0, s), false)
+                if (suggestion.kind == SuggestionKind.SENTENCE_AI) {
+                    val needsSpace = ctx.beforeCursor.isNotEmpty() && !ctx.beforeCursor.last().isWhitespace()
+                    replaceRange(s, e, if (needsSpace) " ${suggestion.text} " else "${suggestion.text} ")
+                } else {
+                    val start = (s - ctx.activeWord.length).coerceAtLeast(0)
+                    replaceRange(start, e, "${suggestion.text} ")
+                }
+                app.container.predictionEngine.learnSelectedSuggestion(
+                    suggestion = suggestion,
+                    previousWord = ctx.previousWord,
+                    settings = currentSettings,
+                    isPasswordField = false
+                )
+                clearOneShotMods()
             }
 
             override fun performAction(action: KeyboardAction) {
@@ -277,7 +335,7 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         if (s != e) {
                             replaceRange(s, e, "")
                         } else if (s > 0) {
-                            val cpStart = t.offsetByCodePoints(s, -1)
+                            val cpStart = safeOffsetByCodePoints(t, s, -1)
                             replaceRange(cpStart, s, "")
                         }
                     }
@@ -285,7 +343,7 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         if (s != e) {
                             replaceRange(s, e, "")
                         } else if (e < t.length) {
-                            val cpEnd = t.offsetByCodePoints(e, 1)
+                            val cpEnd = safeOffsetByCodePoints(t, e, 1)
                             replaceRange(e, cpEnd, "")
                         }
                     }
@@ -320,7 +378,9 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         }
                     }
                     KeyboardAction.PASTE -> {
-                        val clipText = clipboardManager.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                        val clipText = runCatching {
+                            clipboardManager.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()
+                        }.getOrNull()
                         if (!clipText.isNullOrEmpty()) replaceRange(s, e, clipText)
                     }
                     KeyboardAction.UNDO -> {
@@ -336,11 +396,11 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         }
                     }
                     KeyboardAction.ARROW_LEFT -> {
-                        val pos = if (s > 0) t.offsetByCodePoints(s, -1) else 0
+                        val pos = if (s > 0) safeOffsetByCodePoints(t, s, -1) else 0
                         testValue = testValue.copy(selection = TextRange(pos))
                     }
                     KeyboardAction.ARROW_RIGHT -> {
-                        val pos = if (e < t.length) t.offsetByCodePoints(e, 1) else t.length
+                        val pos = if (e < t.length) safeOffsetByCodePoints(t, e, 1) else t.length
                         testValue = testValue.copy(selection = TextRange(pos))
                     }
                     KeyboardAction.ARROW_UP -> {
@@ -402,8 +462,8 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
             }
 
             override fun copyToSystemClipboard(text: String) {
-                clipboardManager.setPrimaryClip(ClipData.newPlainText("Клавиша", text))
-                scope.launch { app.container.clipboardRepository.addClip(text) }
+                runCatching { clipboardManager.setPrimaryClip(ClipData.newPlainText("Клавиша", text)) }
+                scope.launch { runCatching { app.container.clipboardRepository.addClip(text) } }
             }
         }
     }
@@ -557,8 +617,9 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                                 if (!isImeEnabled) {
                                     Toast.makeText(context, "Сначала включите «Клавиша» на шаге 1", Toast.LENGTH_SHORT).show()
                                 }
-                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-                                imm.showInputMethodPicker()
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+                                runCatching { imm?.showInputMethodPicker() }
+                                    .onFailure { Toast.makeText(context, "Не удалось открыть выбор клавиатуры", Toast.LENGTH_SHORT).show() }
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -578,11 +639,11 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         OutlinedButton(
                             onClick = {
                                 showPreviewKeyboard = false
-                                testFieldFocusRequester.requestFocus()
-                                keyboardController?.show()
-                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                                runCatching { testFieldFocusRequester.requestFocus() }
+                                runCatching { keyboardController?.show() }
+                                val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
                                 hostView.postDelayed({
-                                    imm.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT)
+                                    runCatching { imm?.showSoftInput(hostView, InputMethodManager.SHOW_IMPLICIT) }
                                 }, 120L)
                             },
                             modifier = Modifier
@@ -794,6 +855,11 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                         showUnicodeDialog = false
                         unicodeTargetSlot = null
                     },
+                    inputContext = previewInputContext,
+                    predictionState = predictionState,
+                    onClearLearnedData = {
+                        app.container.predictionEngine.clearLearnedData()
+                    },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
                 )
             }
@@ -873,31 +939,31 @@ private fun computeEditorMetrics(value: TextFieldValue): EditorMetrics {
     )
 }
 
-private fun checkImeRegistered(context: Context): Boolean {
-    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+private fun checkImeRegistered(context: Context): Boolean = runCatching {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return false
     val targetClass = KlavishaInputMethodService::class.java.name
-    return imm.inputMethodList.any {
+    imm.inputMethodList.any {
         it.packageName == context.packageName && it.serviceName == targetClass
     }
-}
+}.getOrDefault(false)
 
-private fun checkImeEnabled(context: Context): Boolean {
-    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+private fun checkImeEnabled(context: Context): Boolean = runCatching {
+    val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
     val targetClass = KlavishaInputMethodService::class.java.name
-    val inList = imm.enabledInputMethodList.any {
+    val inList = imm?.enabledInputMethodList?.any {
         it.packageName == context.packageName && it.serviceName == targetClass
-    }
+    } == true
     if (inList) return true
     val enabledRaw = Settings.Secure.getString(context.contentResolver, Settings.Secure.ENABLED_INPUT_METHODS).orEmpty()
     val cn = ComponentName(context, KlavishaInputMethodService::class.java)
-    return enabledRaw.contains(cn.flattenToShortString()) || enabledRaw.contains(cn.flattenToString())
-}
+    enabledRaw.contains(cn.flattenToShortString()) || enabledRaw.contains(cn.flattenToString())
+}.getOrDefault(false)
 
-private fun checkImeSelected(context: Context): Boolean {
+private fun checkImeSelected(context: Context): Boolean = runCatching {
     val defaultIme = Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
         ?: return false
     val cn = ComponentName(context, KlavishaInputMethodService::class.java)
-    return defaultIme == cn.flattenToShortString() ||
+    defaultIme == cn.flattenToShortString() ||
         defaultIme == cn.flattenToString() ||
         defaultIme.startsWith("${context.packageName}/")
-}
+}.getOrDefault(false)

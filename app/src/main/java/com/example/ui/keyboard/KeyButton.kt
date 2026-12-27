@@ -130,7 +130,7 @@ fun KeyCap(
                     awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
                     currentPreview?.invoke(label)
-                    var repeatJob = if (autoRepeat) {
+                    val repeatJob = if (autoRepeat) {
                         scope.launch {
                             currentOnClick()
                             delay(400L)
@@ -141,10 +141,13 @@ fun KeyCap(
                         }
                     } else null
 
-                    val up = waitForUpOrCancellation()
-                    repeatJob?.cancel()
-                    isPressed = false
-                    currentPreview?.invoke(null)
+                    val up = try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        repeatJob?.cancel()
+                        isPressed = false
+                        currentPreview?.invoke(null)
+                    }
 
                     if (!autoRepeat && up != null) {
                         val now = System.currentTimeMillis()

@@ -31,6 +31,39 @@ enum class ThemeMode(val title: String) {
     DARK("Тёмная")
 }
 
+enum class AiModelOption(val title: String, val shortTitle: String, val modelId: String?) {
+    LOCAL_ONLY("Только локально (офлайн)", "Локально", null),
+    GEMINI_FLASH_LITE("Gemini 3.5 Flash-Lite", "Flash-Lite", "gemini-3.5-flash-lite"),
+    GEMINI_HYDROGEN("Gemini 4 Hydrogen", "Hydrogen", "gemini-4-hydrogen"),
+    GEMINI_FLASH("Gemini 3.8 Flash", "Flash", "gemini-3.8-flash"),
+    CUSTOM_ENDPOINT("Своё подключение (API)", "Свой API", null)
+}
+
+enum class SuggestionKind {
+    WORD_LOCAL,
+    WORD_AI,
+    SENTENCE_AI
+}
+
+data class PredictionSuggestion(
+    val text: String,
+    val kind: SuggestionKind
+)
+
+data class InputContextSnapshot(
+    val beforeCursor: String = "",
+    val activeWord: String = "",
+    val previousWord: String = "",
+    val isPasswordField: Boolean = false
+)
+
+data class PredictionUiState(
+    val suggestions: List<PredictionSuggestion> = emptyList(),
+    val isLoadingAi: Boolean = false,
+    val errorMessage: String? = null,
+    val learnedWordCount: Int = 0
+)
+
 data class KeyboardThemePalette(
     val id: String,
     val name: String,
@@ -115,7 +148,15 @@ data class KeyboardSettings(
     val customSymbolRow1: List<String> = DEFAULT_CUSTOM_SYMBOL_ROW_1,
     val customSymbolRow2: List<String> = DEFAULT_CUSTOM_SYMBOL_ROW_2,
     val recentEmojis: List<String> = emptyList(),
-    val skinToneIndex: Int = 0
+    val skinToneIndex: Int = 0,
+    val showInputBar: Boolean = true,
+    val predictWords: Boolean = true,
+    val predictSentences: Boolean = true,
+    val learnFromInput: Boolean = true,
+    val aiModelOption: AiModelOption = AiModelOption.GEMINI_FLASH_LITE,
+    val customAiBaseUrl: String = "",
+    val customAiModel: String = "",
+    val customAiApiKey: String = ""
 )
 
 val DEFAULT_CUSTOM_SYMBOL_ROW_1 = listOf("§", "¶", "†", "‡", "№", "°", "±", "×", "÷", "≈")

@@ -63,7 +63,7 @@ fun LettersPanel(
     ) {
         val rowDirection = if (layout.isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
         // 4 character rows (1 digit row + 3 alpha/symbol rows)
-        layout.rows.take(4).forEachIndexed { rowIndex, rowKeys ->
+        layout.rows.filter { it.isNotEmpty() }.take(4).forEachIndexed { rowIndex, rowKeys ->
             CompositionLocalProvider(LocalLayoutDirection provides rowDirection) {
                 Row(
                     modifier = Modifier
@@ -75,9 +75,12 @@ fun LettersPanel(
                         val mainChar = resolveKeyChar(def, modifiers, isUpper)
                         val hintText = if (settings.showHints) {
                             when {
-                                modifiers.altGr && def.shift.isNotEmpty() -> def.shift
-                                def.altGr.isNotEmpty() -> def.altGr
+                                modifiers.altGr && def.altGr.isNotEmpty() -> {
+                                    if (isUpper && def.shift.isNotEmpty()) def.shift else def.primary
+                                }
+                                isUpper && def.shift.isNotEmpty() && !def.primary.all(Char::isLetter) && def.shift != def.primary -> def.primary
                                 !isUpper && def.shift.isNotEmpty() && !def.primary.all(Char::isLetter) -> def.shift
+                                def.altGr.isNotEmpty() -> def.altGr
                                 else -> ""
                             }
                         } else ""
@@ -93,7 +96,7 @@ fun LettersPanel(
                             onPressPreview = if (settings.showKeyPopup) onPreviewKey else null,
                             onClick = { onCharKey(mainChar) },
                             modifier = Modifier
-                                .weight(def.widthWeight)
+                                .weight(def.widthWeight.coerceAtLeast(0.1f))
                                 .height(keyHeight)
                         )
                     }

@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -22,13 +23,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material.icons.filled.TravelExplore
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.Icon
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +54,7 @@ fun SymbolsPanel(
     onInsertSymbol: (String) -> Unit,
     onAction: (KeyboardAction) -> Unit,
     onUpdateCustomSlot: (row: Int, index: Int, value: String) -> Unit,
+    onApplyCustomPreset: (title: String, row1: List<String>, row2: List<String>) -> Unit,
     onResetCustomRows: () -> Unit,
     onOpenUnicodeCatalog: (targetSlot: Pair<Int, Int>?) -> Unit,
     modifier: Modifier = Modifier
@@ -64,10 +65,11 @@ fun SymbolsPanel(
     var manualInput by remember { mutableStateOf("") }
     val gap = settings.keyGapDp.dp
 
-    Column(
-        modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(gap)
-    ) {
+    Box(modifier = modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize(),
+            verticalArrangement = Arrangement.spacedBy(gap)
+        ) {
         // Submode toggle row
         Row(
             modifier = Modifier
@@ -156,14 +158,53 @@ fun SymbolsPanel(
                     }
                 }
             } else {
+                val curRow1 = settings.customSymbolRow1.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_1 }
+                val curRow2 = settings.customSymbolRow2.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_2 }
+
+                // Ready-to-use preset groups
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    UnicodeCatalog.customPresets.forEach { preset ->
+                        val active = curRow1 == preset.row1 && curRow2 == preset.row2
+                        Box(
+                            modifier = Modifier
+                                .height(24.dp)
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (active) palette.accent else palette.modifierBg)
+                                .border(
+                                    width = 0.5.dp,
+                                    color = if (active) palette.accent else palette.borderColor.copy(alpha = 0.5f),
+                                    shape = RoundedCornerShape(6.dp)
+                                )
+                                .clickable { onApplyCustomPreset(preset.title, preset.row1, preset.row2) }
+                                .testTag("sym_preset_${preset.id}")
+                                .padding(horizontal = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = preset.title,
+                                color = if (active) palette.accentText else palette.modifierText,
+                                fontSize = 10.sp,
+                                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+
                 Text(
-                    text = if (editMode) "Нажмите любой слот, чтобы заменить символ вручную или из Unicode:"
-                    else "Ваши 2 пользовательских ряда (нажмите карандаш для редактирования):",
+                    text = if (editMode) "Нажмите слот, чтобы заменить вручную или из Unicode:"
+                    else "Выберите группу выше или нажмите карандаш для правки слотов:",
                     color = palette.hintText,
-                    fontSize = 10.sp
+                    fontSize = 9.5.sp
                 )
                 CustomSymbolRow(
-                    rowItems = settings.customSymbolRow1.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_1 },
+                    rowItems = curRow1,
                     rowIndex = 0,
                     editMode = editMode,
                     settings = settings,
@@ -179,7 +220,7 @@ fun SymbolsPanel(
                     }
                 )
                 CustomSymbolRow(
-                    rowItems = settings.customSymbolRow2.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_2 },
+                    rowItems = curRow2,
                     rowIndex = 1,
                     editMode = editMode,
                     settings = settings,
@@ -292,43 +333,99 @@ fun SymbolsPanel(
 
     val slot = editingSlot
     if (slot != null) {
-        AlertDialog(
-            onDismissRequest = { editingSlot = null },
-            title = { Text("Слот ${slot.first + 1}.${slot.second + 1}") },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(palette.shadowColor.copy(alpha = 0.35f))
+                .clickable { editingSlot = null },
+            contentAlignment = Alignment.Center
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(palette.surfaceColor)
+                    .border(0.8.dp, palette.accent.copy(alpha = 0.7f), RoundedCornerShape(8.dp))
+                    .clickable(enabled = false) {}
+                    .padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Редактировать слот ${slot.first + 1}.${slot.second + 1}",
+                    color = palette.keyText,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(30.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(palette.keyBg)
+                        .border(0.6.dp, palette.borderColor, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.CenterStart
+                ) {
+                    BasicTextField(
                         value = manualInput,
                         onValueChange = { if (it.length <= 4) manualInput = it },
-                        label = { Text("Символ вручную") },
                         singleLine = true,
+                        textStyle = TextStyle(color = palette.keyText, fontSize = 14.sp),
+                        cursorBrush = SolidColor(palette.accent),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    TextButton(
-                        onClick = {
-                            editingSlot = null
-                            onOpenUnicodeCatalog(slot)
-                        },
-                        modifier = Modifier.testTag("slot_pick_unicode")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1.4f)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.modifierBg)
+                            .clickable {
+                                editingSlot = null
+                                onOpenUnicodeCatalog(slot)
+                            }
+                            .testTag("slot_pick_unicode"),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Text("Выбрать из каталога Unicode")
+                        Text("Из Unicode", color = palette.modifierText, fontSize = 10.5.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.modifierBg)
+                            .clickable { editingSlot = null },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Отмена", color = palette.modifierText, fontSize = 10.5.sp)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(30.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(palette.accent)
+                            .clickable {
+                                if (manualInput.isNotEmpty()) {
+                                    onUpdateCustomSlot(slot.first, slot.second, manualInput)
+                                }
+                                editingSlot = null
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("ОК", color = palette.accentText, fontSize = 10.5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (manualInput.isNotEmpty()) {
-                            onUpdateCustomSlot(slot.first, slot.second, manualInput)
-                        }
-                        editingSlot = null
-                    }
-                ) { Text("Сохранить") }
-            },
-            dismissButton = {
-                TextButton(onClick = { editingSlot = null }) { Text("Отмена") }
             }
-        )
+        }
+    }
     }
 }
 

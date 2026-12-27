@@ -66,6 +66,51 @@ fun SettingsPanel(
 
     val titles = listOf("Оформление", "Звук и вибро", "Темы", "Языки (12+)")
 
+    if (showThemeBuilder) {
+        CustomThemeBuilderPanel(
+            palette = palette,
+            onSave = { created ->
+                onUpdateSettings { s ->
+                    s.copy(
+                        customThemes = s.customThemes + created,
+                        selectedLightThemeId = if (!created.isDark) created.id else s.selectedLightThemeId,
+                        selectedDarkThemeId = if (created.isDark) created.id else s.selectedDarkThemeId,
+                        themeMode = if (created.isDark) ThemeMode.DARK else ThemeMode.LIGHT
+                    )
+                }
+                showThemeBuilder = false
+            },
+            onDismiss = { showThemeBuilder = false },
+            modifier = modifier
+        )
+        return
+    }
+
+    if (showLayoutBuilder) {
+        val existingCodes = remember(settings.customLayouts) {
+            BuiltInLayouts.allWithCustom(settings.customLayouts).map { it.code }.toSet()
+        }
+        CustomLayoutBuilderPanel(
+            palette = palette,
+            existingCodes = existingCodes,
+            onSave = { created ->
+                onUpdateSettings { s ->
+                    val filtered = s.customLayouts.filterNot { it.code == created.code } + created
+                    val enabled = (s.enabledLanguages + created.code).distinct()
+                    s.copy(
+                        customLayouts = filtered,
+                        enabledLanguages = enabled,
+                        activeLanguageCode = created.code
+                    )
+                }
+                showLayoutBuilder = false
+            },
+            onDismiss = { showLayoutBuilder = false },
+            modifier = modifier
+        )
+        return
+    }
+
     Column(
         modifier = modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -116,41 +161,6 @@ fun SettingsPanel(
             }
             Spacer(Modifier.height(4.dp))
         }
-    }
-
-    if (showThemeBuilder) {
-        CustomThemeBuilderDialog(
-            onSave = { created ->
-                onUpdateSettings { s ->
-                    s.copy(
-                        customThemes = s.customThemes + created,
-                        selectedLightThemeId = if (!created.isDark) created.id else s.selectedLightThemeId,
-                        selectedDarkThemeId = if (created.isDark) created.id else s.selectedDarkThemeId,
-                        themeMode = if (created.isDark) ThemeMode.DARK else ThemeMode.LIGHT
-                    )
-                }
-                showThemeBuilder = false
-            },
-            onDismiss = { showThemeBuilder = false }
-        )
-    }
-
-    if (showLayoutBuilder) {
-        CustomLayoutBuilderDialog(
-            onSave = { created ->
-                onUpdateSettings { s ->
-                    val filtered = s.customLayouts.filterNot { it.code == created.code } + created
-                    val enabled = (s.enabledLanguages + created.code).distinct()
-                    s.copy(
-                        customLayouts = filtered,
-                        enabledLanguages = enabled,
-                        activeLanguageCode = created.code
-                    )
-                }
-                showLayoutBuilder = false
-            },
-            onDismiss = { showLayoutBuilder = false }
-        )
     }
 }
 
@@ -210,6 +220,12 @@ private fun AppearanceSection(
         checked = settings.showKeyPopup,
         palette = palette,
         onCheckedChange = { c -> onUpdateSettings { it.copy(showKeyPopup = c) } }
+    )
+    CompactToggleRow(
+        label = "Строка отображения ввода и подсказок",
+        checked = settings.showInputBar,
+        palette = palette,
+        onCheckedChange = { c -> onUpdateSettings { it.copy(showInputBar = c) } }
     )
 }
 

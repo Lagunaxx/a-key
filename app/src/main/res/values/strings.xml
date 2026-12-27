@@ -76,5 +76,5 @@
     <string name="main_test_title">Тестовое поле ввода</string>
     <string name="main_test_placeholder">Нажмите сюда, чтобы проверить клавиатуру, модификаторы, F1–F12, Unicode и буфер обмена…</string>
     <string name="main_settings_shortcut">Открыть настройки клавиатуры</string>
-    <string name="main_privacy_note">100% локально: без интернета, серверов, аналитики и сбора вводимого текста.</string>
+    <string name="main_privacy_note">Обучение и буфер хранятся локально. В полях паролей подсказки и ИИ автоматически отключаются. Запросы к Gemini или своему серверу отправляются только при включённом подборе.</string>
 </resources>

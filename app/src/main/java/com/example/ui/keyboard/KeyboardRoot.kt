@@ -30,8 +30,8 @@ import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -56,10 +56,12 @@ import com.example.data.BuiltInLayouts
 import com.example.data.BuiltInThemes
 import com.example.data.DEFAULT_CUSTOM_SYMBOL_ROW_1
 import com.example.data.DEFAULT_CUSTOM_SYMBOL_ROW_2
+import com.example.data.InputContextSnapshot
 import com.example.data.KeyboardSettings
 import com.example.data.KeyboardTab
 import com.example.data.KeyboardThemePalette
 import com.example.data.ModifierState
+import com.example.data.PredictionUiState
 import com.example.data.ThemeMode
 import com.example.data.local.ClipboardEntity
 import com.example.feedback.FeedbackEngine
@@ -87,7 +89,10 @@ fun KeyboardRoot(
     unicodeTargetSlot: Pair<Int, Int>?,
     onOpenUnicodeDialog: (Pair<Int, Int>?) -> Unit,
     onCloseUnicodeDialog: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    inputContext: InputContextSnapshot = InputContextSnapshot(),
+    predictionState: PredictionUiState = PredictionUiState(),
+    onClearLearnedData: () -> Unit = {}
 ) {
     val isSysDark = isSystemInDarkTheme()
     val palette = remember(settings, isSysDark) {
@@ -103,8 +108,11 @@ fun KeyboardRoot(
     }
 
     var langMenuOpen by remember { mutableStateOf(false) }
+    var inputBarSettingsOpen by remember { mutableStateOf(false) }
     var previewKey by remember { mutableStateOf<String?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) }
+
+    val showInputBarNow = settings.showInputBar && settings.activeTab != KeyboardTab.SETTINGS
 
     fun feedback(isSpecial: Boolean = false) {
         feedbackEngine.performKeyFeedback(
@@ -117,7 +125,8 @@ fun KeyboardRoot(
     }
 
     fun cycleLanguage() {
-        val idx = enabledLayouts.indexOfFirst { it.code == activeLayout.code }
+        if (enabledLayouts.isEmpty()) return
+        val idx = enabledLayouts.indexOfFirst { it.code == activeLayout.code }.coerceAtLeast(0)
         val next = enabledLayouts[(idx + 1) % enabledLayouts.size]
         onUpdateSettings { it.copy(activeLanguageCode = next.code) }
         feedback(isSpecial = true)
@@ -134,6 +143,24 @@ fun KeyboardRoot(
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+            // INPUT & PREDICTION BAR ABOVE TOP MODE BAR (auto-hidden on Settings tab & by toggle)
+            AnimatedVisibility(visible = showInputBarNow) {
+                InputPredictionBar(
+                    inputContext = inputContext,
+                    predictionState = predictionState,
+                    settings = settings,
+                    palette = palette,
+                    onOpenSettings = {
+                        inputBarSettingsOpen = !inputBarSettingsOpen
+                        feedback(isSpecial = true)
+                    },
+                    onSelectSuggestion = { suggestion ->
+                        bridge.commitSuggestion(suggestion)
+                        feedback(isSpecial = false)
+                    }
+                )
+            }
+
             // SINGLE-ROW TOP MODE BAR (never wraps or clips)
             TopModeBar(
                 activeTab = settings.activeTab,
@@ -145,6 +172,7 @@ fun KeyboardRoot(
                 clipboardCount = clipboardItems.size,
                 palette = palette,
                 onSelectTab = { tab ->
+                    inputBarSettingsOpen = false
                     onUpdateSettings { it.copy(activeTab = tab) }
                     feedback(isSpecial = true)
                 },
@@ -155,6 +183,7 @@ fun KeyboardRoot(
                 },
                 onOpenManageLanguages = {
                     langMenuOpen = false
+                    inputBarSettingsOpen = false
                     settingsSubTab = 3
                     onUpdateSettings { it.copy(activeTab = KeyboardTab.SETTINGS) }
                 },
@@ -257,6 +286,16 @@ fun KeyboardRoot(
                                 }
                             }
                         },
+                        onApplyCustomPreset = { title, row1, row2 ->
+                            onUpdateSettings {
+                                it.copy(
+                                    customSymbolRow1 = row1,
+                                    customSymbolRow2 = row2
+                                )
+                            }
+                            onShowToast("Набор: $title")
+                            feedback(isSpecial = true)
+                        },
                         onResetCustomRows = {
                             onUpdateSettings {
                                 it.copy(
@@ -342,33 +381,121 @@ fun KeyboardRoot(
                 )
             }
         }
-    }
-
-    if (showUnicodeDialog) {
-        UnicodeCatalogDialog(
-            palette = palette,
-            targetSlot = unicodeTargetSlot,
-            onInsert = { glyph -> bridge.commitChar(glyph) },
-            onCopy = { glyph ->
-                bridge.copyToSystemClipboard(glyph)
-                onShowToast("Скопировано: $glyph")
-            },
-            onAssignToSlot = { row, idx, glyph ->
-                onUpdateSettings { s ->
-                    if (row == 0) {
-                        val list = s.customSymbolRow1.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_1 }.toMutableList()
-                        if (idx in list.indices) list[idx] = glyph
-                        s.copy(customSymbolRow1 = list)
-                    } else {
-                        val list = s.customSymbolRow2.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_2 }.toMutableList()
-                        if (idx in list.indices) list[idx] = glyph
-                        s.copy(customSymbolRow2 = list)
+        // Inline language switcher overlay (avoids PopupWindow BadTokenException inside InputMethodService)
+        if (langMenuOpen) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(palette.shadowColor.copy(alpha = 0.25f))
+                    .clickable { langMenuOpen = false }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = palette.keyBg,
+                    shadowElevation = 6.dp,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(top = if (showInputBarNow) 76.dp else 42.dp, end = 6.dp)
+                        .width(195.dp)
+                        .border(0.8.dp, palette.borderColor, RoundedCornerShape(10.dp))
+                        .clickable(enabled = false) {}
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(vertical = 4.dp)
+                    ) {
+                        enabledLayouts.forEach { layout ->
+                            val isActive = layout.code == activeLayout.code
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(if (isActive) palette.accent.copy(alpha = 0.16f) else palette.keyBg)
+                                    .clickable {
+                                        onUpdateSettings { it.copy(activeLanguageCode = layout.code) }
+                                        langMenuOpen = false
+                                        feedback(isSpecial = true)
+                                    }
+                                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = "${layout.code} · ${layout.name}",
+                                    color = if (isActive) palette.accent else palette.keyText,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Normal
+                                )
+                            }
+                        }
+                        HorizontalDivider(color = palette.borderColor.copy(alpha = 0.5f))
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    langMenuOpen = false
+                                    inputBarSettingsOpen = false
+                                    settingsSubTab = 3
+                                    onUpdateSettings { it.copy(activeTab = KeyboardTab.SETTINGS) }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Управление языками…",
+                                color = palette.accent,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
-                onShowToast("Назначено в слот ${row + 1}.${idx + 1}: $glyph")
-            },
-            onDismiss = onCloseUnicodeDialog
-        )
+            }
+        }
+
+        // Inline input/prediction bar settings overlay (safe inside InputMethodService)
+        if (inputBarSettingsOpen) {
+            Box(modifier = Modifier.matchParentSize()) {
+                InputBarSettingsOverlay(
+                    settings = settings,
+                    predictionState = predictionState,
+                    palette = palette,
+                    onUpdateSettings = onUpdateSettings,
+                    onClearLearnedData = onClearLearnedData,
+                    onShowToast = onShowToast,
+                    onDismiss = { inputBarSettingsOpen = false }
+                )
+            }
+        }
+
+        // Inline Unicode catalog overlay (avoids Dialog BadTokenException inside InputMethodService)
+        if (showUnicodeDialog) {
+            Box(modifier = Modifier.matchParentSize()) {
+                UnicodeCatalogOverlay(
+                    palette = palette,
+                    targetSlot = unicodeTargetSlot,
+                    onInsert = { glyph -> bridge.commitChar(glyph) },
+                    onCopy = { glyph ->
+                        bridge.copyToSystemClipboard(glyph)
+                        onShowToast("Скопировано: $glyph")
+                    },
+                    onAssignToSlot = { row, idx, glyph ->
+                        onUpdateSettings { s ->
+                            if (row == 0) {
+                                val list = s.customSymbolRow1.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_1 }.toMutableList()
+                                if (idx in list.indices) list[idx] = glyph
+                                s.copy(customSymbolRow1 = list)
+                            } else {
+                                val list = s.customSymbolRow2.ifEmpty { DEFAULT_CUSTOM_SYMBOL_ROW_2 }.toMutableList()
+                                if (idx in list.indices) list[idx] = glyph
+                                s.copy(customSymbolRow2 = list)
+                            }
+                        }
+                        onShowToast("Назначено в слот ${row + 1}.${idx + 1}: $glyph")
+                    },
+                    onDismiss = onCloseUnicodeDialog
+                )
+            }
+        }
     }
 }
 
@@ -411,41 +538,21 @@ private fun TopModeBar(
                 .background(palette.borderColor.copy(alpha = 0.6f))
         )
 
-        // Language dropdown button
-        Box {
-            Row(
-                modifier = Modifier
-                    .height(30.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(palette.modifierBg)
-                    .clickable { onLangMenuChange(true) }
-                    .semantics { contentDescription = "Язык ввода: $activeLangCode" }
-                    .padding(horizontal = 6.dp)
-                    .testTag("topbar_lang_btn"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                Icon(Icons.Filled.Language, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(13.dp))
-                Text(activeLangCode, color = palette.modifierText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-            DropdownMenu(expanded = langMenuOpen, onDismissRequest = { onLangMenuChange(false) }) {
-                enabledLayouts.forEach { layout ->
-                    DropdownMenuItem(
-                        text = {
-                            Text(
-                                text = "${layout.code} · ${layout.name}",
-                                fontWeight = if (layout.code == activeLangCode) FontWeight.Bold else FontWeight.Normal
-                            )
-                        },
-                        onClick = { onSelectLanguage(layout.code) }
-                    )
-                }
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text("Управление языками…") },
-                    onClick = onOpenManageLanguages
-                )
-            }
+        // Language switcher button (menu rendered inline inside KeyboardRoot)
+        Row(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(palette.modifierBg)
+                .clickable { onLangMenuChange(!langMenuOpen) }
+                .semantics { contentDescription = "Язык ввода: $activeLangCode" }
+                .padding(horizontal = 6.dp)
+                .testTag("topbar_lang_btn"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Icon(Icons.Filled.Language, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(13.dp))
+            Text(activeLangCode, color = palette.modifierText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
         }
 
         // Theme cycle button (System / Light / Dark)

@@ -12,7 +12,9 @@ import com.example.data.SoundProfile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.sin
@@ -20,21 +22,24 @@ import kotlin.random.Random
 
 /**
  * Generates synthetic tactile key clicks via AudioTrack without external audio files
- * and dispatches short VibrationEffect haptics.
+ * and dispatches short VibrationEffect haptics safely without leaking native audio tracks.
  */
 class FeedbackEngine(context: Context) {
     private val appContext = context.applicationContext
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
     private val cache = mutableMapOf<SoundProfile, ShortArray>()
+    private val activeTracks = AtomicInteger(0)
 
     @Suppress("DEPRECATION")
-    private val vibrator: Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
-        manager?.defaultVibrator
-    } else {
-        appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
-    }
+    private val vibrator: Vibrator? = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val manager = appContext.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as? VibratorManager
+            manager?.defaultVibrator
+        } else {
+            appContext.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
+        }
+    }.getOrNull()
 
     fun performKeyFeedback(
         soundProfile: SoundProfile,
@@ -74,7 +79,13 @@ class FeedbackEngine(context: Context) {
     }
 
     private fun playSound(profile: SoundProfile, volume: Float, isSpecialKey: Boolean) {
+        if (activeTracks.get() >= MAX_CONCURRENT_TRACKS) return
         scope.launch {
+            if (activeTracks.incrementAndGet() > MAX_CONCURRENT_TRACKS) {
+                activeTracks.decrementAndGet()
+                return@launch
+            }
+            var track: AudioTrack? = null
             try {
                 val basePcm = synchronized(cache) {
                     cache.getOrPut(profile) { synthesize(profile) }
@@ -88,8 +99,10 @@ class FeedbackEngine(context: Context) {
                     sampleRate,
                     AudioFormat.CHANNEL_OUT_MONO,
                     AudioFormat.ENCODING_PCM_16BIT
-                ).coerceAtLeast(byteSize)
-                val track = AudioTrack.Builder()
+                )
+                if (minBuf <= 0) return@launch
+                val bufferSize = minBuf.coerceAtLeast(byteSize)
+                track = AudioTrack.Builder()
                     .setAudioAttributes(
                         AudioAttributes.Builder()
                             .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
@@ -103,18 +116,20 @@ class FeedbackEngine(context: Context) {
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build()
                     )
-                    .setBufferSizeInBytes(minBuf)
+                    .setBufferSizeInBytes(bufferSize)
                     .setTransferMode(AudioTrack.MODE_STATIC)
                     .build()
 
                 track.write(scaled, 0, scaled.size)
                 track.play()
                 val sleepMs = (scaled.size * 1000L / sampleRate) + 35L
-                Thread.sleep(sleepMs)
-                track.stop()
-                track.release()
+                delay(sleepMs)
             } catch (_: Throwable) {
                 // Ignore audio output errors gracefully
+            } finally {
+                runCatching { track?.stop() }
+                runCatching { track?.release() }
+                activeTracks.decrementAndGet()
             }
         }
     }
@@ -158,5 +173,9 @@ class FeedbackEngine(context: Context) {
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
         }
         return data
+    }
+
+    companion object {
+        private const val MAX_CONCURRENT_TRACKS = 3
     }
 }

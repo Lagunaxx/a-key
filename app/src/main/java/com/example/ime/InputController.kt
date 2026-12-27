@@ -1,7 +1,10 @@
 package com.example.ime
 
+import android.text.InputType
 import android.view.KeyEvent
 import android.view.inputmethod.EditorInfo
+import com.example.data.InputContextSnapshot
+import com.example.data.PredictionSuggestion
 
 enum class KeyboardAction {
     BACKSPACE,
@@ -39,6 +42,7 @@ interface KeyboardInputBridge {
     val imeAction: Int
     fun commitChar(text: String)
     fun commitEmoji(emoji: String)
+    fun commitSuggestion(suggestion: PredictionSuggestion) {}
     fun performAction(action: KeyboardAction)
     fun sendFunctionKey(number: Int)
     fun copyToSystemClipboard(text: String)
@@ -50,6 +54,49 @@ fun imeActionFromEditorInfo(editorInfo: EditorInfo?): Int {
     val noEnter = (editorInfo.imeOptions and EditorInfo.IME_FLAG_NO_ENTER_ACTION) != 0
     if (noEnter) return EditorInfo.IME_ACTION_NONE
     return editorInfo.imeOptions and EditorInfo.IME_MASK_ACTION
+}
+
+fun isPasswordInputType(editorInfo: EditorInfo?): Boolean {
+    val type = editorInfo?.inputType ?: return false
+    val klass = type and InputType.TYPE_MASK_CLASS
+    val variation = type and InputType.TYPE_MASK_VARIATION
+    return when (klass) {
+        InputType.TYPE_CLASS_TEXT -> variation == InputType.TYPE_TEXT_VARIATION_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD ||
+            variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        InputType.TYPE_CLASS_NUMBER -> variation == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> false
+    }
+}
+
+private fun Char.isWordChar(): Boolean = isLetterOrDigit() || this == '-' || this == '\''
+
+fun parseInputContext(beforeCursor: String, isPasswordField: Boolean): InputContextSnapshot {
+    if (isPasswordField) {
+        return InputContextSnapshot(beforeCursor = "", activeWord = "", previousWord = "", isPasswordField = true)
+    }
+    val tail = beforeCursor.takeLast(180)
+    var end = tail.length
+    var activeStart = end
+    while (activeStart > 0 && tail[activeStart - 1].isWordChar()) {
+        activeStart--
+    }
+    val activeWord = tail.substring(activeStart, end)
+    var prevEnd = activeStart
+    while (prevEnd > 0 && !tail[prevEnd - 1].isWordChar()) {
+        prevEnd--
+    }
+    var prevStart = prevEnd
+    while (prevStart > 0 && tail[prevStart - 1].isWordChar()) {
+        prevStart--
+    }
+    val previousWord = tail.substring(prevStart, prevEnd)
+    return InputContextSnapshot(
+        beforeCursor = tail,
+        activeWord = activeWord,
+        previousWord = previousWord,
+        isPasswordField = false
+    )
 }
 
 fun charToKeyCode(ch: Char): Int? = when (ch.lowercaseChar()) {

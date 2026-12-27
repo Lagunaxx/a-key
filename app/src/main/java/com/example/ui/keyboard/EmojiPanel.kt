@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -282,7 +282,10 @@ fun EmojiPanel(
                 verticalArrangement = Arrangement.spacedBy(2.dp),
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
-                items(displayed, key = { "${it.categoryId}_${it.emoji}" }) { entry ->
+                itemsIndexed(
+                    items = displayed,
+                    key = { idx, item -> "${item.categoryId}_${item.emoji}_$idx" }
+                ) { _, entry ->
                     val glyph = EmojiCatalog.applySkinTone(entry, settings.skinToneIndex)
                     Box(
                         modifier = Modifier

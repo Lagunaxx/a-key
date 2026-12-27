@@ -1,20 +1,24 @@
 package com.example.data
 
 import android.content.Context
+import android.util.Log
 import androidx.compose.ui.graphics.Color
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.BuiltInThemes.toHexRgb
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 
 private val Context.klavishaDataStore: DataStore<Preferences> by preferencesDataStore(name = "klavisha_settings")
 
@@ -42,9 +46,29 @@ class SettingsRepository(private val context: Context) {
         val CUSTOM_SYM_ROW_2 = stringPreferencesKey("custom_sym_row_2")
         val RECENT_EMOJIS = stringPreferencesKey("recent_emojis")
         val SKIN_TONE = intPreferencesKey("skin_tone")
+        val SHOW_INPUT_BAR = booleanPreferencesKey("show_input_bar")
+        val PREDICT_WORDS = booleanPreferencesKey("predict_words")
+        val PREDICT_SENTENCES = booleanPreferencesKey("predict_sentences")
+        val LEARN_FROM_INPUT = booleanPreferencesKey("learn_from_input")
+        val AI_MODEL_OPTION = stringPreferencesKey("ai_model_option")
+        val CUSTOM_AI_BASE_URL = stringPreferencesKey("custom_ai_base_url")
+        val CUSTOM_AI_MODEL = stringPreferencesKey("custom_ai_model")
+        val CUSTOM_AI_API_KEY = stringPreferencesKey("custom_ai_api_key")
     }
 
-    val settings: Flow<KeyboardSettings> = context.klavishaDataStore.data.map { prefs ->
+    val settings: Flow<KeyboardSettings> = context.klavishaDataStore.data
+        .catch { e ->
+            if (e is IOException) {
+                Log.e("SettingsRepository", "DataStore read failed, falling back to defaults", e)
+                emit(emptyPreferences())
+            } else {
+                Log.e("SettingsRepository", "Unexpected DataStore error, falling back to defaults", e)
+                emit(emptyPreferences())
+            }
+        }
+        .map { prefs -> prefsToSettings(prefs) }
+
+    private fun prefsToSettings(prefs: Preferences): KeyboardSettings {
         val enabled = prefs[Keys.ENABLED_LANGS]?.let { decodeStringList(it) }?.takeIf { it.isNotEmpty() }
             ?: listOf("RU", "EN")
         val customLayouts = prefs[Keys.CUSTOM_LAYOUTS_JSON]?.let { decodeLayouts(it) } ?: emptyList()
@@ -52,7 +76,7 @@ class SettingsRepository(private val context: Context) {
             enabled.contains(code) || customLayouts.any { it.code == code }
         } ?: enabled.first()
 
-        KeyboardSettings(
+        return KeyboardSettings(
             activeTab = prefs[Keys.ACTIVE_TAB]?.let { runCatching { KeyboardTab.valueOf(it) }.getOrNull() }
                 ?: KeyboardTab.LETTERS,
             activeLanguageCode = activeLang,
@@ -79,65 +103,57 @@ class SettingsRepository(private val context: Context) {
             customSymbolRow2 = prefs[Keys.CUSTOM_SYM_ROW_2]?.let { decodeStringList(it) }?.takeIf { it.isNotEmpty() }
                 ?: DEFAULT_CUSTOM_SYMBOL_ROW_2,
             recentEmojis = prefs[Keys.RECENT_EMOJIS]?.let { decodeStringList(it) } ?: emptyList(),
-            skinToneIndex = (prefs[Keys.SKIN_TONE] ?: 0).coerceIn(0, 5)
+            skinToneIndex = (prefs[Keys.SKIN_TONE] ?: 0).coerceIn(0, 5),
+            showInputBar = prefs[Keys.SHOW_INPUT_BAR] ?: true,
+            predictWords = prefs[Keys.PREDICT_WORDS] ?: true,
+            predictSentences = prefs[Keys.PREDICT_SENTENCES] ?: true,
+            learnFromInput = prefs[Keys.LEARN_FROM_INPUT] ?: true,
+            aiModelOption = prefs[Keys.AI_MODEL_OPTION]?.let {
+                runCatching { AiModelOption.valueOf(it) }.getOrNull()
+            } ?: AiModelOption.GEMINI_FLASH_LITE,
+            customAiBaseUrl = prefs[Keys.CUSTOM_AI_BASE_URL].orEmpty(),
+            customAiModel = prefs[Keys.CUSTOM_AI_MODEL].orEmpty(),
+            customAiApiKey = prefs[Keys.CUSTOM_AI_API_KEY].orEmpty()
         )
     }
 
     suspend fun update(block: (KeyboardSettings) -> KeyboardSettings) {
-        context.klavishaDataStore.edit { prefs ->
-            val currentEnabled = prefs[Keys.ENABLED_LANGS]?.let { decodeStringList(it) }?.takeIf { it.isNotEmpty() }
-                ?: listOf("RU", "EN")
-            val current = KeyboardSettings(
-                activeTab = prefs[Keys.ACTIVE_TAB]?.let { runCatching { KeyboardTab.valueOf(it) }.getOrNull() }
-                    ?: KeyboardTab.LETTERS,
-                activeLanguageCode = prefs[Keys.ACTIVE_LANG] ?: currentEnabled.first(),
-                enabledLanguages = currentEnabled,
-                keyStyle = prefs[Keys.KEY_STYLE]?.let { runCatching { KeyStyle.valueOf(it) }.getOrNull() }
-                    ?: KeyStyle.RAISED,
-                keyCornerRadiusDp = prefs[Keys.CORNER_RADIUS] ?: 6f,
-                keyGapDp = prefs[Keys.KEY_GAP] ?: 3f,
-                showHints = prefs[Keys.SHOW_HINTS] ?: true,
-                showKeyPopup = prefs[Keys.SHOW_POPUP] ?: true,
-                soundProfile = prefs[Keys.SOUND_PROFILE]?.let { runCatching { SoundProfile.valueOf(it) }.getOrNull() }
-                    ?: SoundProfile.SOFT_CLICK,
-                soundVolume = prefs[Keys.SOUND_VOLUME] ?: 0.65f,
-                vibrationEnabled = prefs[Keys.VIBRATION_ENABLED] ?: true,
-                vibrationDurationMs = prefs[Keys.VIBRATION_MS] ?: 14,
-                themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
-                    ?: ThemeMode.SYSTEM,
-                selectedLightThemeId = prefs[Keys.LIGHT_THEME_ID] ?: "light_classic",
-                selectedDarkThemeId = prefs[Keys.DARK_THEME_ID] ?: "dark_classic",
-                customThemes = prefs[Keys.CUSTOM_THEMES_JSON]?.let { decodeThemes(it) } ?: emptyList(),
-                customLayouts = prefs[Keys.CUSTOM_LAYOUTS_JSON]?.let { decodeLayouts(it) } ?: emptyList(),
-                customSymbolRow1 = prefs[Keys.CUSTOM_SYM_ROW_1]?.let { decodeStringList(it) }?.takeIf { it.isNotEmpty() }
-                    ?: DEFAULT_CUSTOM_SYMBOL_ROW_1,
-                customSymbolRow2 = prefs[Keys.CUSTOM_SYM_ROW_2]?.let { decodeStringList(it) }?.takeIf { it.isNotEmpty() }
-                    ?: DEFAULT_CUSTOM_SYMBOL_ROW_2,
-                recentEmojis = prefs[Keys.RECENT_EMOJIS]?.let { decodeStringList(it) } ?: emptyList(),
-                skinToneIndex = prefs[Keys.SKIN_TONE] ?: 0
-            )
-            val next = block(current)
-            prefs[Keys.ACTIVE_TAB] = next.activeTab.name
-            prefs[Keys.ACTIVE_LANG] = next.activeLanguageCode
-            prefs[Keys.ENABLED_LANGS] = encodeStringList(next.enabledLanguages.ifEmpty { listOf("RU") })
-            prefs[Keys.KEY_STYLE] = next.keyStyle.name
-            prefs[Keys.CORNER_RADIUS] = next.keyCornerRadiusDp.coerceIn(0f, 14f)
-            prefs[Keys.KEY_GAP] = next.keyGapDp.coerceIn(1f, 6f)
-            prefs[Keys.SHOW_HINTS] = next.showHints
-            prefs[Keys.SHOW_POPUP] = next.showKeyPopup
-            prefs[Keys.SOUND_PROFILE] = next.soundProfile.name
-            prefs[Keys.SOUND_VOLUME] = next.soundVolume.coerceIn(0f, 1f)
-            prefs[Keys.VIBRATION_ENABLED] = next.vibrationEnabled
-            prefs[Keys.VIBRATION_MS] = next.vibrationDurationMs.coerceIn(5, 40)
-            prefs[Keys.THEME_MODE] = next.themeMode.name
-            prefs[Keys.LIGHT_THEME_ID] = next.selectedLightThemeId
-            prefs[Keys.DARK_THEME_ID] = next.selectedDarkThemeId
-            prefs[Keys.CUSTOM_THEMES_JSON] = encodeThemes(next.customThemes)
-            prefs[Keys.CUSTOM_LAYOUTS_JSON] = encodeLayouts(next.customLayouts)
-            prefs[Keys.CUSTOM_SYM_ROW_1] = encodeStringList(next.customSymbolRow1)
-            prefs[Keys.CUSTOM_SYM_ROW_2] = encodeStringList(next.customSymbolRow2)
-            prefs[Keys.RECENT_EMOJIS] = encodeStringList(next.recentEmojis.take(36))
-            prefs[Keys.SKIN_TONE] = next.skinToneIndex.coerceIn(0, 5)
+        try {
+            context.klavishaDataStore.edit { prefs ->
+                val current = prefsToSettings(prefs)
+                val next = block(current)
+                prefs[Keys.ACTIVE_TAB] = next.activeTab.name
+                prefs[Keys.ACTIVE_LANG] = next.activeLanguageCode
+                prefs[Keys.ENABLED_LANGS] = encodeStringList(next.enabledLanguages.ifEmpty { listOf("RU") })
+                prefs[Keys.KEY_STYLE] = next.keyStyle.name
+                prefs[Keys.CORNER_RADIUS] = next.keyCornerRadiusDp.coerceIn(0f, 14f)
+                prefs[Keys.KEY_GAP] = next.keyGapDp.coerceIn(1f, 6f)
+                prefs[Keys.SHOW_HINTS] = next.showHints
+                prefs[Keys.SHOW_POPUP] = next.showKeyPopup
+                prefs[Keys.SOUND_PROFILE] = next.soundProfile.name
+                prefs[Keys.SOUND_VOLUME] = next.soundVolume.coerceIn(0f, 1f)
+                prefs[Keys.VIBRATION_ENABLED] = next.vibrationEnabled
+                prefs[Keys.VIBRATION_MS] = next.vibrationDurationMs.coerceIn(5, 40)
+                prefs[Keys.THEME_MODE] = next.themeMode.name
+                prefs[Keys.LIGHT_THEME_ID] = next.selectedLightThemeId
+                prefs[Keys.DARK_THEME_ID] = next.selectedDarkThemeId
+                prefs[Keys.CUSTOM_THEMES_JSON] = encodeThemes(next.customThemes)
+                prefs[Keys.CUSTOM_LAYOUTS_JSON] = encodeLayouts(next.customLayouts)
+                prefs[Keys.CUSTOM_SYM_ROW_1] = encodeStringList(next.customSymbolRow1)
+                prefs[Keys.CUSTOM_SYM_ROW_2] = encodeStringList(next.customSymbolRow2)
+                prefs[Keys.RECENT_EMOJIS] = encodeStringList(next.recentEmojis.take(36))
+                prefs[Keys.SKIN_TONE] = next.skinToneIndex.coerceIn(0, 5)
+                prefs[Keys.SHOW_INPUT_BAR] = next.showInputBar
+                prefs[Keys.PREDICT_WORDS] = next.predictWords
+                prefs[Keys.PREDICT_SENTENCES] = next.predictSentences
+                prefs[Keys.LEARN_FROM_INPUT] = next.learnFromInput
+                prefs[Keys.AI_MODEL_OPTION] = next.aiModelOption.name
+                prefs[Keys.CUSTOM_AI_BASE_URL] = next.customAiBaseUrl.trim()
+                prefs[Keys.CUSTOM_AI_MODEL] = next.customAiModel.trim()
+                prefs[Keys.CUSTOM_AI_API_KEY] = next.customAiApiKey.trim()
+            }
+        } catch (e: Exception) {
+            Log.e("SettingsRepository", "Failed to persist keyboard settings", e)
         }
     }
 
@@ -222,22 +238,26 @@ class SettingsRepository(private val context: Context) {
 
     private fun decodeLayouts(json: String): List<KeyboardLayoutDef> = runCatching {
         val arr = JSONArray(json)
-        List(arr.length()) { i ->
-            val o = arr.getJSONObject(i)
-            val rowsArr = o.getJSONArray("rows")
-            val rows = List(rowsArr.length()) { r ->
-                val rowArr = rowsArr.getJSONArray(r)
-                List(rowArr.length()) { k ->
-                    val ko = rowArr.getJSONObject(k)
+        (0 until arr.length()).mapNotNull { i ->
+            val o = arr.optJSONObject(i) ?: return@mapNotNull null
+            val rowsArr = o.optJSONArray("rows") ?: return@mapNotNull null
+            val rows = (0 until rowsArr.length()).mapNotNull { r ->
+                val rowArr = rowsArr.optJSONArray(r) ?: return@mapNotNull null
+                val keys = (0 until rowArr.length()).mapNotNull { k ->
+                    val ko = rowArr.optJSONObject(k) ?: return@mapNotNull null
+                    val p = ko.optString("p", "").ifEmpty { return@mapNotNull null }
                     KeyDef(
-                        primary = ko.getString("p"),
+                        primary = p,
                         shift = ko.optString("s", ""),
                         altGr = ko.optString("a", "")
                     )
                 }
+                keys.takeIf { it.isNotEmpty() }
             }
+            if (rows.isEmpty()) return@mapNotNull null
+            val code = o.optString("code", "").ifEmpty { return@mapNotNull null }
             KeyboardLayoutDef(
-                code = o.getString("code"),
+                code = code,
                 name = o.optString("name", "Custom"),
                 nativeName = o.optString("nativeName", "Своя"),
                 isRtl = o.optBoolean("isRtl", false),
