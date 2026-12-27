@@ -1,0 +1,6 @@
+{
+  "name": "Клавиша",
+  "description": "Нативная системная экранная клавиатура Android (InputMethodService) с 12+ раскладками, панелью F1–F12, каталогом Unicode, эмодзи, буфером обмена, темами и звуковыми профилями.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
