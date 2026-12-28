@@ -4,6 +4,7 @@ import android.util.Log
 import com.example.data.local.LearnedWordEntity
 import com.example.data.local.WordBigramEntity
 import com.example.data.local.WordLearningDao
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
@@ -16,6 +17,7 @@ class PredictionRepository(private val dao: WordLearningDao) {
 
     val learnedWordCount: Flow<Int> = dao.observeLearnedCount()
         .catch { e ->
+            if (e is CancellationException) throw e
             Log.e(TAG, "Failed observing learned count", e)
             emit(0)
         }
@@ -31,7 +33,7 @@ class PredictionRepository(private val dao: WordLearningDao) {
         val cleanPrev = previousWord.trim().lowercase()
         val normalizedLang = langCode.uppercase()
 
-        runCatching {
+        try {
             if (cleanActive.isNotEmpty()) {
                 val safePrefix = escapeLike(cleanActive) + "%"
                 val dbMatches = dao.suggestByPrefix(normalizedLang, safePrefix, limit)
@@ -69,8 +71,10 @@ class PredictionRepository(private val dao: WordLearningDao) {
                     }
                 }
             }
-        }.onFailure {
-            Log.e(TAG, "Local suggestion lookup failed", it)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Local suggestion lookup failed", e)
         }
         result.take(limit)
     }
@@ -82,7 +86,7 @@ class PredictionRepository(private val dao: WordLearningDao) {
         val norm = trimmed.lowercase()
         val lang = langCode.uppercase()
         val now = System.currentTimeMillis()
-        runCatching {
+        try {
             val existing = dao.findWord(norm, lang)
             dao.upsertWord(
                 LearnedWordEntity(
@@ -106,8 +110,10 @@ class PredictionRepository(private val dao: WordLearningDao) {
                     )
                 )
             }
-        }.onFailure {
-            Log.e(TAG, "Failed to learn word", it)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to learn word", e)
         }
     }
 
@@ -122,11 +128,13 @@ class PredictionRepository(private val dao: WordLearningDao) {
     }
 
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             dao.clearBigrams()
             dao.clearWords()
-        }.onFailure {
-            Log.e(TAG, "Failed to clear learned dictionary", it)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear learned dictionary", e)
         }
     }
 

@@ -161,35 +161,35 @@ fun FnPanel(
             when (selectedSection) {
                 FnSection.MODIFIERS -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("Ctrl", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.ctrl, ledActive = modifiers.ctrl, fontSize = 12.sp, tag = "fn_ctrl", onClick = { onUpdateModifiers(modifiers.copy(ctrl = !modifiers.ctrl)) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Shift", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.shift || modifiers.shiftLocked, ledActive = modifiers.shiftLocked, fontSize = 12.sp, tag = "fn_shift", onDoubleTap = { onUpdateModifiers(modifiers.copy(shiftLocked = !modifiers.shiftLocked, shift = false)) }, onClick = { onUpdateModifiers(modifiers.copy(shift = !modifiers.shift, shiftLocked = false)) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Alt", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.alt, ledActive = modifiers.alt, fontSize = 12.sp, tag = "fn_alt", onClick = { onUpdateModifiers(modifiers.copy(alt = !modifiers.alt)) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Win", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.meta, ledActive = modifiers.meta, fontSize = 12.sp, tag = "fn_meta", onClick = { onUpdateModifiers(modifiers.copy(meta = !modifiers.meta)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Ctrl", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.ctrl, ledActive = modifiers.ctrl, fontSize = 13.5.sp, tag = "fn_ctrl", onClick = { onUpdateModifiers(modifiers.copy(ctrl = !modifiers.ctrl)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Shift", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.shift || modifiers.shiftLocked, ledActive = modifiers.shiftLocked, fontSize = 13.5.sp, tag = "fn_shift", onDoubleTap = { onUpdateModifiers(modifiers.copy(shiftLocked = !modifiers.shiftLocked, shift = false)) }, onClick = { onUpdateModifiers(modifiers.copy(shift = !modifiers.shift, shiftLocked = false)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Alt", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.alt, ledActive = modifiers.alt, fontSize = 13.5.sp, tag = "fn_alt", onClick = { onUpdateModifiers(modifiers.copy(alt = !modifiers.alt)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Win", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.meta, ledActive = modifiers.meta, fontSize = 13.5.sp, tag = "fn_meta", onClick = { onUpdateModifiers(modifiers.copy(meta = !modifiers.meta)) }, modifier = Modifier.weight(1f).height(keyHeight))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("AltGr", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.altGr, ledActive = modifiers.altGr, fontSize = 12.sp, tag = "fn_altgr", onClick = { onUpdateModifiers(modifiers.copy(altGr = !modifiers.altGr)) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Caps", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.caps, fontSize = 12.sp, tag = "fn_caps", onClick = { onUpdateModifiers(modifiers.copy(caps = !modifiers.caps)) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Esc", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 12.sp, tag = "fn_esc", onClick = { onAction(KeyboardAction.ESC) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap(if (modifiers.insertOvr) "OVR" else "INS", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.insertOvr, fontSize = 12.sp, tag = "fn_ins", onClick = { onAction(KeyboardAction.INS) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("AltGr", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, isStickyActive = modifiers.altGr, ledActive = modifiers.altGr, fontSize = 13.5.sp, tag = "fn_altgr", onClick = { onUpdateModifiers(modifiers.copy(altGr = !modifiers.altGr)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Caps", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.caps, fontSize = 13.5.sp, tag = "fn_caps", onClick = { onUpdateModifiers(modifiers.copy(caps = !modifiers.caps)) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Esc", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 13.5.sp, tag = "fn_esc", onClick = { onAction(KeyboardAction.ESC) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap(if (modifiers.insertOvr) "OVR" else "INS", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.insertOvr, fontSize = 13.5.sp, tag = "fn_ins", onClick = { onAction(KeyboardAction.INS) }, modifier = Modifier.weight(1f).height(keyHeight))
                     }
                 }
 
                 FnSection.EDITING -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("⌫ Bksp", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 11.sp, onClick = { onAction(KeyboardAction.BACKSPACE) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Delete", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 11.sp, onClick = { onAction(KeyboardAction.DELETE) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Tab ⇥", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 11.sp, onClick = { onAction(KeyboardAction.TAB) }, modifier = Modifier.weight(0.9f).height(keyHeight))
-                        KeyCap("Enter ↵", palette, settings.keyStyle, settings.keyCornerRadiusDp, isAccent = true, fontSize = 11.sp, onClick = { onAction(KeyboardAction.ENTER) }, modifier = Modifier.weight(1.05f).height(keyHeight))
-                        KeyCap("Уд.слово", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 10.5.sp, onClick = { onAction(KeyboardAction.DELETE_WORD) }, modifier = Modifier.weight(1.1f).height(keyHeight))
-                        KeyCap("Уд.строку", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 10.5.sp, onClick = { onAction(KeyboardAction.DELETE_LINE) }, modifier = Modifier.weight(1.15f).height(keyHeight))
+                        KeyCap("⌫ Bksp", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.BACKSPACE) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Delete", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.DELETE) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Tab ⇥", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.TAB) }, modifier = Modifier.weight(0.9f).height(keyHeight))
+                        KeyCap("Enter ↵", palette, settings.keyStyle, settings.keyCornerRadiusDp, isAccent = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.ENTER) }, modifier = Modifier.weight(1.05f).height(keyHeight))
+                        KeyCap("Уд.слово", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.DELETE_WORD) }, modifier = Modifier.weight(1.1f).height(keyHeight))
+                        KeyCap("Уд.строку", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.DELETE_LINE) }, modifier = Modifier.weight(1.15f).height(keyHeight))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("Копир.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.COPY) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Вырез.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.CUT) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Встав.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.PASTE) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Всё (A)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.SELECT_ALL) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Отм. (Z)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.UNDO) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Повт. (Y)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.REDO) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Копир.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.COPY) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Вырез.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.CUT) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Встав.", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.PASTE) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Всё (A)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.SELECT_ALL) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Отм. (Z)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.UNDO) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Повт. (Y)", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.sp, onClick = { onAction(KeyboardAction.REDO) }, modifier = Modifier.weight(1f).height(keyHeight))
                     }
                 }
 
@@ -202,23 +202,23 @@ fun FnPanel(
                         Column(modifier = Modifier.weight(2.2f), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                                 Spacer(Modifier.weight(1f))
-                                KeyCap("↑", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 15.sp, onClick = { onAction(KeyboardAction.ARROW_UP) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("↑", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 17.sp, onClick = { onAction(KeyboardAction.ARROW_UP) }, modifier = Modifier.weight(1f).height(keyHeight))
                                 Spacer(Modifier.weight(1f))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                KeyCap("←", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 15.sp, onClick = { onAction(KeyboardAction.ARROW_LEFT) }, modifier = Modifier.weight(1f).height(keyHeight))
-                                KeyCap("↓", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 15.sp, onClick = { onAction(KeyboardAction.ARROW_DOWN) }, modifier = Modifier.weight(1f).height(keyHeight))
-                                KeyCap("→", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 15.sp, onClick = { onAction(KeyboardAction.ARROW_RIGHT) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("←", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 17.sp, onClick = { onAction(KeyboardAction.ARROW_LEFT) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("↓", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 17.sp, onClick = { onAction(KeyboardAction.ARROW_DOWN) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("→", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, autoRepeat = true, fontSize = 17.sp, onClick = { onAction(KeyboardAction.ARROW_RIGHT) }, modifier = Modifier.weight(1f).height(keyHeight))
                             }
                         }
                         Column(modifier = Modifier.weight(3.1f), verticalArrangement = Arrangement.spacedBy(gap)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                KeyCap("Home", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.HOME) }, modifier = Modifier.weight(1f).height(keyHeight))
-                                KeyCap("End", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.END) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("Home", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, onClick = { onAction(KeyboardAction.HOME) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("End", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, onClick = { onAction(KeyboardAction.END) }, modifier = Modifier.weight(1f).height(keyHeight))
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                                KeyCap("PgUp", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.PAGE_UP) }, modifier = Modifier.weight(1f).height(keyHeight))
-                                KeyCap("PgDn", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 11.sp, onClick = { onAction(KeyboardAction.PAGE_DOWN) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("PgUp", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, onClick = { onAction(KeyboardAction.PAGE_UP) }, modifier = Modifier.weight(1f).height(keyHeight))
+                                KeyCap("PgDn", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, onClick = { onAction(KeyboardAction.PAGE_DOWN) }, modifier = Modifier.weight(1f).height(keyHeight))
                             }
                         }
                     }
@@ -227,26 +227,26 @@ fun FnPanel(
                 FnSection.FUNCTION -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         (1..6).forEach { num ->
-                            KeyCap("F$num", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, tag = "fn_f$num", onClick = { onFunctionKey(num) }, modifier = Modifier.weight(1f).height(keyHeight))
+                            KeyCap("F$num", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, tag = "fn_f$num", onClick = { onFunctionKey(num) }, modifier = Modifier.weight(1f).height(keyHeight))
                         }
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
                         (7..12).forEach { num ->
-                            KeyCap("F$num", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, tag = "fn_f$num", onClick = { onFunctionKey(num) }, modifier = Modifier.weight(1f).height(keyHeight))
+                            KeyCap("F$num", palette, settings.keyStyle, settings.keyCornerRadiusDp, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, tag = "fn_f$num", onClick = { onFunctionKey(num) }, modifier = Modifier.weight(1f).height(keyHeight))
                         }
                     }
                 }
 
                 FnSection.SYSTEM -> {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("PrtSc", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.PRTSC) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("ScrLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.scrLock, fontSize = 12.sp, onClick = { onAction(KeyboardAction.SCRLK) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("Pause", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.PAUSE) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("PrtSc", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.PRTSC) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("ScrLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.scrLock, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.SCRLK) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Pause", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.PAUSE) }, modifier = Modifier.weight(1f).height(keyHeight))
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(gap)) {
-                        KeyCap("Menu", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 12.sp, onClick = { onAction(KeyboardAction.MENU) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("NumLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.numLock, fontSize = 12.sp, onClick = { onAction(KeyboardAction.NUMLK) }, modifier = Modifier.weight(1f).height(keyHeight))
-                        KeyCap("FnLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.fnLock, fontSize = 12.sp, onClick = { onAction(KeyboardAction.FNLK) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("Menu", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.MENU) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("NumLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.numLock, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.NUMLK) }, modifier = Modifier.weight(1f).height(keyHeight))
+                        KeyCap("FnLk", palette, settings.keyStyle, settings.keyCornerRadiusDp, isModifier = true, ledActive = modifiers.fnLock, fontSize = 13.5.sp, onClick = { onAction(KeyboardAction.FNLK) }, modifier = Modifier.weight(1f).height(keyHeight))
                     }
                 }
             }
@@ -265,7 +265,7 @@ fun FnPanel(
                 keyStyle = settings.keyStyle,
                 cornerRadiusDp = settings.keyCornerRadiusDp,
                 isAccent = true,
-                fontSize = 11.5.sp,
+                fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 tag = "fn_back_to_letters",
                 onClick = onBackToLetters,
@@ -278,7 +278,7 @@ fun FnPanel(
                 palette = palette,
                 keyStyle = settings.keyStyle,
                 cornerRadiusDp = settings.keyCornerRadiusDp,
-                fontSize = 11.5.sp,
+                fontSize = 13.sp,
                 tag = "fn_space",
                 onClick = { onAction(KeyboardAction.SPACE) },
                 modifier = Modifier
@@ -292,7 +292,7 @@ fun FnPanel(
                 cornerRadiusDp = settings.keyCornerRadiusDp,
                 isModifier = true,
                 autoRepeat = true,
-                fontSize = 14.sp,
+                fontSize = 16.sp,
                 accessibilityLabel = "Удалить символ",
                 tag = "fn_bottom_bksp",
                 onClick = { onAction(KeyboardAction.BACKSPACE) },

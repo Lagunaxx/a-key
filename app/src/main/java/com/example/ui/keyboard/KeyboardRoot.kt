@@ -37,6 +37,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -45,13 +46,21 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.unit.toSize
 import com.example.data.BuiltInLayouts
 import com.example.data.BuiltInThemes
 import com.example.data.DEFAULT_CUSTOM_SYMBOL_ROW_1
@@ -111,8 +120,17 @@ fun KeyboardRoot(
     var inputBarSettingsOpen by remember { mutableStateOf(false) }
     var previewKey by remember { mutableStateOf<String?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) }
+    var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var rootSizePx by remember { mutableStateOf(IntSize.Zero) }
+    var activeAltPopup by remember { mutableStateOf<AltCharsPopupState?>(null) }
+    val density = LocalDensity.current
+    val haptic = LocalHapticFeedback.current
 
     val showInputBarNow = settings.showInputBar && settings.activeTab != KeyboardTab.SETTINGS
+
+    LaunchedEffect(settings.activeTab, settings.activeLanguageCode, showInputBarNow) {
+        activeAltPopup = null
+    }
 
     fun feedback(isSpecial: Boolean = false) {
         feedbackEngine.performKeyFeedback(
@@ -136,6 +154,10 @@ fun KeyboardRoot(
         modifier = modifier
             .fillMaxWidth()
             .background(palette.chassisColor)
+            .onGloballyPositioned { coords ->
+                rootCoords = coords
+                rootSizePx = coords.size
+            }
     ) {
         Column(
             modifier = Modifier
@@ -237,7 +259,54 @@ fun KeyboardRoot(
                             onUpdateSettings { it.copy(activeTab = KeyboardTab.SYMBOLS) }
                             feedback(isSpecial = true)
                         },
-                        onPreviewKey = { previewKey = it }
+                        onPreviewKey = { previewKey = it },
+                        onAltPopupStart = { items, keyCoords, localPos ->
+                            val rc = rootCoords
+                            if (rc != null && rc.isAttached && keyCoords != null && keyCoords.isAttached) {
+                                val keyTopLeft = rc.localPositionOf(keyCoords, androidx.compose.ui.geometry.Offset.Zero)
+                                val rect = Rect(keyTopLeft, keyCoords.size.toSize())
+                                val built = buildAltCharsPopupState(rect, rootSizePx, density, items)
+                                if (built != null) {
+                                    activeAltPopup = updateAltCharsSelection(built, keyTopLeft + localPos, density)
+                                    if (settings.vibrationEnabled) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    true
+                                } else false
+                            } else false
+                        },
+                        onAltPopupMove = { keyCoords, localPos ->
+                            val current = activeAltPopup ?: return@LettersPanel
+                            val rc = rootCoords
+                            if (rc != null && rc.isAttached && keyCoords != null && keyCoords.isAttached) {
+                                val keyTopLeft = rc.localPositionOf(keyCoords, androidx.compose.ui.geometry.Offset.Zero)
+                                val updated = updateAltCharsSelection(current, keyTopLeft + localPos, density)
+                                if (updated.selectedIndex != current.selectedIndex && !updated.isCanceled && settings.vibrationEnabled) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                activeAltPopup = updated
+                            }
+                        },
+                        onAltPopupCommit = { keyCoords, localPos ->
+                            val current = activeAltPopup
+                            activeAltPopup = null
+                            if (current != null) {
+                                val rc = rootCoords
+                                val finalState = if (rc != null && rc.isAttached && keyCoords != null && keyCoords.isAttached) {
+                                    val keyTopLeft = rc.localPositionOf(keyCoords, androidx.compose.ui.geometry.Offset.Zero)
+                                    updateAltCharsSelection(current, keyTopLeft + localPos, density)
+                                } else {
+                                    current
+                                }
+                                finalState.selectedChar?.let { chosen ->
+                                    bridge.commitChar(chosen)
+                                    feedback()
+                                }
+                            }
+                        },
+                        onAltPopupCancel = {
+                            activeAltPopup = null
+                        }
                     )
 
                     KeyboardTab.FN -> FnPanel(
@@ -315,10 +384,6 @@ fun KeyboardRoot(
                             bridge.commitEmoji(emoji)
                             feedback()
                         },
-                        onSkinToneChange = { toneIdx ->
-                            onUpdateSettings { it.copy(skinToneIndex = toneIdx) }
-                            feedback(isSpecial = true)
-                        },
                         onAction = { action ->
                             bridge.performAction(action)
                             feedback(isSpecial = true)
@@ -360,7 +425,7 @@ fun KeyboardRoot(
 
         // Optional pressed-key floating preview bubble
         AnimatedVisibility(
-            visible = settings.showKeyPopup && previewKey != null && settings.activeTab == KeyboardTab.LETTERS,
+            visible = settings.showKeyPopup && previewKey != null && activeAltPopup == null && settings.activeTab == KeyboardTab.LETTERS,
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
@@ -380,6 +445,14 @@ fun KeyboardRoot(
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)
                 )
             }
+        }
+
+        // In-layout long-press alternate character popup (never uses PopupWindow/Dialog)
+        activeAltPopup?.let { popupState ->
+            AltCharsPopupOverlay(
+                state = popupState,
+                palette = palette
+            )
         }
         // Inline language switcher overlay (avoids PopupWindow BadTokenException inside InputMethodService)
         if (langMenuOpen) {

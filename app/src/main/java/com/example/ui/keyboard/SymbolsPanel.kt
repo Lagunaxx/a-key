@@ -148,7 +148,7 @@ fun SymbolsPanel(
                                 palette = palette,
                                 keyStyle = settings.keyStyle,
                                 cornerRadiusDp = settings.keyCornerRadiusDp,
-                                fontSize = 15.sp,
+                                fontSize = 17.sp,
                                 onClick = { onInsertSymbol(sym) },
                                 modifier = Modifier
                                     .weight(1f)
@@ -267,7 +267,7 @@ fun SymbolsPanel(
                             tint = tint,
                             modifier = Modifier.size(15.dp)
                         )
-                        Text("Unicode", color = tint, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Unicode", color = tint, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
             )
@@ -450,7 +450,7 @@ private fun CustomSymbolRow(
                 keyStyle = settings.keyStyle,
                 cornerRadiusDp = settings.keyCornerRadiusDp,
                 isStickyActive = editMode,
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 tag = "custom_sym_${rowIndex}_${idx}",
                 onClick = { onClickSlot(idx, sym) },
                 modifier = Modifier

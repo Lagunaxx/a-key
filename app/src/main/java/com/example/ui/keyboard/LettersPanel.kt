@@ -23,12 +23,16 @@ import androidx.compose.material.icons.filled.SpaceBar
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.AlternateCharsCatalog
 import com.example.data.KeyDef
 import com.example.data.KeyboardLayoutDef
 import com.example.data.KeyboardSettings
@@ -51,6 +55,10 @@ fun LettersPanel(
     onCycleLanguage: () -> Unit,
     onOpenSymbols: () -> Unit,
     onPreviewKey: (String?) -> Unit,
+    onAltPopupStart: ((List<String>, LayoutCoordinates?, Offset) -> Boolean)? = null,
+    onAltPopupMove: ((LayoutCoordinates?, Offset) -> Unit)? = null,
+    onAltPopupCommit: ((LayoutCoordinates?, Offset) -> Unit)? = null,
+    onAltPopupCancel: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val gap = settings.keyGapDp.dp
@@ -85,15 +93,32 @@ fun LettersPanel(
                             }
                         } else ""
 
+                        val altChars = remember(def, layout.code, modifiers.altGr, isUpper, mainChar, hintText) {
+                            AlternateCharsCatalog.forKey(
+                                def = def,
+                                layoutCode = layout.code,
+                                modifiers = modifiers,
+                                isUpper = isUpper,
+                                mainChar = mainChar,
+                                hintText = hintText
+                            )
+                        }
+
                         KeyCap(
                             label = mainChar,
                             hint = hintText,
                             palette = palette,
                             keyStyle = settings.keyStyle,
                             cornerRadiusDp = settings.keyCornerRadiusDp,
-                            fontSize = if (mainChar.length > 1) 12.sp else 14.sp,
+                            fontSize = if (mainChar.length > 1) 13.5.sp else 16.5.sp,
                             tag = "letter_${rowIndex}_${keyIdx}",
+                            altChars = altChars,
+                            showAltDot = settings.showHints && hintText.isEmpty() && altChars.isNotEmpty(),
                             onPressPreview = if (settings.showKeyPopup) onPreviewKey else null,
+                            onAltPopupStart = onAltPopupStart,
+                            onAltPopupMove = onAltPopupMove,
+                            onAltPopupCommit = onAltPopupCommit,
+                            onAltPopupCancel = onAltPopupCancel,
                             onClick = { onCharKey(mainChar) },
                             modifier = Modifier
                                 .weight(def.widthWeight.coerceAtLeast(0.1f))
@@ -119,7 +144,7 @@ fun LettersPanel(
                 isModifier = true,
                 isStickyActive = modifiers.shift || modifiers.shiftLocked,
                 ledActive = modifiers.shiftLocked,
-                fontSize = 15.sp,
+                fontSize = 17.sp,
                 accessibilityLabel = "Регистр Shift",
                 tag = "key_shift",
                 onDoubleTap = onToggleShiftLock,
@@ -266,7 +291,7 @@ fun LettersPanel(
                 keyStyle = settings.keyStyle,
                 cornerRadiusDp = settings.keyCornerRadiusDp,
                 isModifier = true,
-                fontSize = 11.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
                 accessibilityLabel = "Перейти к символам",
                 tag = "key_to_symbols",

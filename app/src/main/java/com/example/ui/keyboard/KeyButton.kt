@@ -28,6 +28,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -43,6 +45,7 @@ import com.example.data.KeyStyle
 import com.example.data.KeyboardThemePalette
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 fun KeyCap(
@@ -57,13 +60,19 @@ fun KeyCap(
     isAccent: Boolean = false,
     isStickyActive: Boolean = false,
     ledActive: Boolean? = null,
-    fontSize: TextUnit = 14.sp,
+    fontSize: TextUnit = 16.5.sp,
     fontWeight: FontWeight = FontWeight.Medium,
     autoRepeat: Boolean = false,
     accessibilityLabel: String = label,
     tag: String? = null,
+    altChars: List<String> = emptyList(),
+    showAltDot: Boolean = false,
     onPressPreview: ((String?) -> Unit)? = null,
     onDoubleTap: (() -> Unit)? = null,
+    onAltPopupStart: ((List<String>, LayoutCoordinates?, Offset) -> Boolean)? = null,
+    onAltPopupMove: ((LayoutCoordinates?, Offset) -> Unit)? = null,
+    onAltPopupCommit: ((LayoutCoordinates?, Offset) -> Unit)? = null,
+    onAltPopupCancel: (() -> Unit)? = null,
     onClick: () -> Unit,
     customContent: (@Composable (Color) -> Unit)? = null
 ) {
@@ -71,8 +80,13 @@ fun KeyCap(
     val currentOnClick by rememberUpdatedState(onClick)
     val currentOnDoubleTap by rememberUpdatedState(onDoubleTap)
     val currentPreview by rememberUpdatedState(onPressPreview)
+    val currentOnAltStart by rememberUpdatedState(onAltPopupStart)
+    val currentOnAltMove by rememberUpdatedState(onAltPopupMove)
+    val currentOnAltCommit by rememberUpdatedState(onAltPopupCommit)
+    val currentOnAltCancel by rememberUpdatedState(onAltPopupCancel)
     var isPressed by remember { mutableStateOf(false) }
     var lastTapTime by remember { mutableStateOf(0L) }
+    var keyCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
 
     val corner = RoundedCornerShape(cornerRadiusDp.dp)
     val bgColor = when {
@@ -125,13 +139,15 @@ fun KeyCap(
                 if (borderStrokeWidth > 0.dp) Modifier.border(borderStrokeWidth, borderColor, corner)
                 else Modifier
             )
-            .pointerInput(autoRepeat, label) {
+            .onGloballyPositioned { keyCoords = it }
+            .pointerInput(autoRepeat, label, altChars) {
                 awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false)
+                    val down = awaitFirstDown(requireUnconsumed = false)
                     isPressed = true
                     currentPreview?.invoke(label)
-                    val repeatJob = if (autoRepeat) {
-                        scope.launch {
+
+                    if (autoRepeat) {
+                        val repeatJob = scope.launch {
                             currentOnClick()
                             delay(400L)
                             while (true) {
@@ -139,24 +155,110 @@ fun KeyCap(
                                 delay(55L)
                             }
                         }
-                    } else null
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            repeatJob.cancel()
+                            isPressed = false
+                            currentPreview?.invoke(null)
+                        }
+                    } else if (altChars.isNotEmpty() && currentOnAltStart != null) {
+                        var releasedEarly = false
+                        var upChangeBeforeTimeout: androidx.compose.ui.input.pointer.PointerInputChange? = null
+                        var lastPos = down.position
 
-                    val up = try {
-                        waitForUpOrCancellation()
-                    } finally {
-                        repeatJob?.cancel()
-                        isPressed = false
-                        currentPreview?.invoke(null)
-                    }
+                        try {
+                            withTimeoutOrNull(320L) {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == down.id }
+                                    if (change == null) {
+                                        releasedEarly = true
+                                        upChangeBeforeTimeout = null
+                                        break
+                                    }
+                                    lastPos = change.position
+                                    if (!change.pressed) {
+                                        releasedEarly = true
+                                        upChangeBeforeTimeout = change
+                                        break
+                                    }
+                                }
+                            }
+                        } catch (ce: kotlinx.coroutines.CancellationException) {
+                            isPressed = false
+                            currentPreview?.invoke(null)
+                            throw ce
+                        }
 
-                    if (!autoRepeat && up != null) {
-                        val now = System.currentTimeMillis()
-                        if (currentOnDoubleTap != null && now - lastTapTime < 320L) {
-                            lastTapTime = 0L
-                            currentOnDoubleTap?.invoke()
+                        if (releasedEarly) {
+                            isPressed = false
+                            currentPreview?.invoke(null)
+                            if (upChangeBeforeTimeout != null && !upChangeBeforeTimeout!!.isConsumed) {
+                                val now = System.currentTimeMillis()
+                                if (currentOnDoubleTap != null && now - lastTapTime < 320L) {
+                                    lastTapTime = 0L
+                                    currentOnDoubleTap?.invoke()
+                                } else {
+                                    lastTapTime = now
+                                    currentOnClick()
+                                }
+                            }
                         } else {
-                            lastTapTime = now
-                            currentOnClick()
+                            // Long press threshold reached: show alternate-character strip and track slide.
+                            currentPreview?.invoke(null)
+                            val started = currentOnAltStart?.invoke(altChars, keyCoords, lastPos) == true
+                            if (!started) {
+                                val up = try {
+                                    waitForUpOrCancellation()
+                                } finally {
+                                    isPressed = false
+                                }
+                                if (up != null) currentOnClick()
+                            } else {
+                                var committed = false
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val change = event.changes.firstOrNull { it.id == down.id }
+                                        if (change == null) {
+                                            break
+                                        }
+                                        change.consume()
+                                        if (!change.pressed) {
+                                            committed = true
+                                            currentOnAltCommit?.invoke(keyCoords, change.position)
+                                            break
+                                        } else {
+                                            currentOnAltMove?.invoke(keyCoords, change.position)
+                                        }
+                                    }
+                                } finally {
+                                    if (!committed) {
+                                        currentOnAltCancel?.invoke()
+                                    }
+                                    isPressed = false
+                                    currentPreview?.invoke(null)
+                                }
+                            }
+                        }
+                    } else {
+                        val up = try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            isPressed = false
+                            currentPreview?.invoke(null)
+                        }
+
+                        if (up != null) {
+                            val now = System.currentTimeMillis()
+                            if (currentOnDoubleTap != null && now - lastTapTime < 320L) {
+                                lastTapTime = 0L
+                                currentOnDoubleTap?.invoke()
+                            } else {
+                                lastTapTime = now
+                                currentOnClick()
+                            }
                         }
                     }
                 }
@@ -168,12 +270,24 @@ fun KeyCap(
             Text(
                 text = hint.ifEmpty { hintSecondary },
                 color = if (isAccent || isStickyActive) palette.accentText.copy(alpha = 0.8f) else palette.hintText,
-                fontSize = 8.5.sp,
-                lineHeight = 9.sp,
+                fontSize = 9.5.sp,
+                lineHeight = 10.sp,
                 maxLines = 1,
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 1.dp, end = 2.dp)
+            )
+        } else if (showAltDot && ledActive == null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 3.dp, end = 3.dp)
+                    .size(3.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (isAccent || isStickyActive) palette.accentText.copy(alpha = 0.55f)
+                        else palette.hintText.copy(alpha = 0.55f)
+                    )
             )
         }
         if (ledActive != null) {

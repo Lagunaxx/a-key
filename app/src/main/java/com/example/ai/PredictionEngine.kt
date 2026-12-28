@@ -20,6 +20,7 @@ import com.google.firebase.ai.type.RequestTimeoutException
 import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.ServerException
 import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.UnknownException
 import com.google.firebase.ai.type.generationConfig
 import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
@@ -34,23 +35,27 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.BufferedReader
+import java.io.IOException
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.net.URL
+import java.util.concurrent.TimeoutException
 
 private const val TAG = "PredictionEngine"
 private const val PRIMARY_TIMEOUT_MS = 25_000L
 private const val FALLBACK_TIMEOUT_MS = 35_000L
 private const val CUSTOM_TIMEOUT_MS = 15_000L
-private const val AI_DEBOUNCE_MS = 380L
+private const val AI_DEBOUNCE_MS = 550L
 
 private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
 private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
@@ -150,7 +155,9 @@ class PredictionEngine(
         }
 
         val requestKey = "${settings.activeLanguageCode}|${settings.aiModelOption}|${settings.predictWords}|${settings.predictSentences}|${settings.learnFromInput}|${input.beforeCursor.takeLast(120)}"
-        if (requestKey == lastRequestKey && _uiState.value.suggestions.isNotEmpty()) {
+        if (requestKey == lastRequestKey &&
+            (activeJob?.isActive == true || _uiState.value.suggestions.isNotEmpty() || _uiState.value.isLoadingAi)
+        ) {
             return
         }
         lastRequestKey = requestKey
@@ -239,12 +246,31 @@ class PredictionEngine(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "AI prediction failed", e)
-                val msg = e.localizedMessage?.take(90) ?: "Ошибка обращения к ИИ"
-                _uiState.value = _uiState.value.copy(
-                    isLoadingAi = false,
-                    errorMessage = msg
-                )
+                // Firebase AI's generateContentStream Flow.catch wraps upstream cancellations
+                // into UnknownException("Something unexpected happened.").
+                if (!currentCoroutineContext().isActive || hasCancellationCause(e)) {
+                    throw CancellationException("Prediction cancelled", e)
+                }
+                val root = rootCause(e)
+                if (root is SocketTimeoutException || root is TimeoutException) {
+                    Log.w(TAG, "AI prediction network timeout: ${root.message}", e)
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAi = false,
+                        errorMessage = "Таймаут сети при обращении к ИИ"
+                    )
+                } else {
+                    val detail = root.message?.take(70) ?: root.javaClass.simpleName
+                    Log.e(TAG, "AI prediction failed (${e.javaClass.simpleName} -> ${root.javaClass.simpleName}: $detail)", e)
+                    val userMsg = when {
+                        root is IOException -> "Ошибка сети — показаны локальные подсказки"
+                        e is UnknownException && e.cause != null -> "ИИ: $detail"
+                        else -> e.localizedMessage?.take(90) ?: "Ошибка обращения к ИИ"
+                    }
+                    _uiState.value = _uiState.value.copy(
+                        isLoadingAi = false,
+                        errorMessage = userMsg
+                    )
+                }
             }
         }
     }
@@ -302,8 +328,35 @@ class PredictionEngine(
         }
     }
 
+    private fun hasCancellationCause(throwable: Throwable): Boolean {
+        var cur: Throwable? = throwable
+        var depth = 0
+        while (cur != null && depth < 10) {
+            if (cur is CancellationException) return true
+            cur = cur.cause
+            depth++
+        }
+        return false
+    }
+
+    private fun rootCause(throwable: Throwable): Throwable {
+        var cur = throwable
+        var depth = 0
+        while (cur.cause != null && cur.cause !== cur && depth < 10) {
+            cur = cur.cause!!
+            depth++
+        }
+        return cur
+    }
+
     private fun isTransientAiFailure(e: Exception): Boolean {
         if (e is RequestTimeoutException || e is QuotaExceededException) return true
+        if (e is UnknownException) {
+            val root = rootCause(e)
+            if (root is SocketTimeoutException || root is TimeoutException || root is IOException) {
+                return true
+            }
+        }
         if (e is ServerException) {
             val message = e.message.orEmpty().lowercase()
             if ("app check" in message || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(message)) {
@@ -347,6 +400,9 @@ class PredictionEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            if (!currentCoroutineContext().isActive || hasCancellationCause(e)) {
+                throw CancellationException("Prediction cancelled", e)
+            }
             if (fallback == null || !isTransientAiFailure(e)) throw e
             Log.w(TAG, "Primary Gemini transient error; falling back to flash-lite", e)
         }
