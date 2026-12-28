@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -56,6 +57,8 @@ fun SettingsPanel(
     settings: KeyboardSettings,
     palette: KeyboardThemePalette,
     initialSection: Int = 0,
+    learnedWordCount: Int = 0,
+    onOpenDictionary: () -> Unit = {},
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit,
     onPreviewSound: (SoundProfile, Float) -> Unit,
     modifier: Modifier = Modifier
@@ -157,7 +160,14 @@ fun SettingsPanel(
                 0 -> AppearanceSection(settings, palette, onUpdateSettings)
                 1 -> SoundVibrationSection(settings, palette, onUpdateSettings, onPreviewSound)
                 2 -> ThemesSection(settings, palette, onUpdateSettings, onOpenBuilder = { showThemeBuilder = true })
-                3 -> LanguagesSection(settings, palette, onUpdateSettings, onOpenBuilder = { showLayoutBuilder = true })
+                3 -> LanguagesSection(
+                    settings = settings,
+                    palette = palette,
+                    learnedWordCount = learnedWordCount,
+                    onUpdateSettings = onUpdateSettings,
+                    onOpenBuilder = { showLayoutBuilder = true },
+                    onOpenDictionary = onOpenDictionary
+                )
             }
             Spacer(Modifier.height(4.dp))
         }
@@ -433,26 +443,55 @@ private fun ThemeRow(
 private fun LanguagesSection(
     settings: KeyboardSettings,
     palette: KeyboardThemePalette,
+    learnedWordCount: Int,
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit,
-    onOpenBuilder: () -> Unit
+    onOpenBuilder: () -> Unit,
+    onOpenDictionary: () -> Unit
 ) {
     val allLayouts = remember(settings.customLayouts) {
         BuiltInLayouts.allWithCustom(settings.customLayouts)
     }
 
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(palette.accent)
-            .clickable(onClick = onOpenBuilder),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Icon(Icons.Filled.Add, contentDescription = null, tint = palette.accentText, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text("Добавить свою раскладку", color = palette.accentText, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.accent)
+                .clickable(onClick = onOpenBuilder),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.Add, contentDescription = null, tint = palette.accentText, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(4.dp))
+            Text("Раскладка", color = palette.accentText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        }
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .height(32.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(palette.modifierBg)
+                .border(0.6.dp, palette.borderColor.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+                .clickable(onClick = onOpenDictionary)
+                .testTag("settings_open_dict_btn"),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Filled.MenuBook, contentDescription = null, tint = palette.accent, modifier = Modifier.size(15.dp))
+            Spacer(Modifier.width(4.dp))
+            Text(
+                text = if (learnedWordCount > 0) "Словарь ($learnedWordCount)" else "Словарь",
+                color = palette.keyText,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
+        }
     }
 
     allLayouts.forEach { layout ->

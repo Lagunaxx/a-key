@@ -46,6 +46,7 @@ interface KeyboardInputBridge {
     fun performAction(action: KeyboardAction)
     fun sendFunctionKey(number: Int)
     fun copyToSystemClipboard(text: String)
+    fun hideKeyboard() {}
     fun getRawKeyEventMeta(): Int = 0
 }
 

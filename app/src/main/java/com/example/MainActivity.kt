@@ -49,6 +49,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SwapHoriz
@@ -95,9 +96,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.example.ai.configureAppCheck
+import com.example.data.BuiltInThemes
 import com.example.data.EditorMetrics
 import com.example.data.KeyboardTab
 import com.example.data.ModifierState
@@ -107,6 +111,7 @@ import com.example.ime.KeyboardAction
 import com.example.ime.KeyboardInputBridge
 import com.example.ime.KlavishaInputMethodService
 import com.example.ime.parseInputContext
+import com.example.ui.keyboard.DictionaryEditorOverlay
 import com.example.ui.keyboard.KeyboardRoot
 import com.example.ui.theme.MyApplicationTheme
 import kotlinx.coroutines.launch
@@ -150,6 +155,8 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
     )
     val clipboardItems by app.container.clipboardRepository.items.collectAsState(initial = emptyList())
     val predictionState by app.container.predictionEngine.uiState.collectAsState()
+    val dictWords by app.container.predictionRepository.allWords.collectAsState(initial = emptyList())
+    val dictBigrams by app.container.predictionRepository.allBigrams.collectAsState(initial = emptyList())
 
     val keyboardController = LocalSoftwareKeyboardController.current
     val hostView = LocalView.current
@@ -160,6 +167,7 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
     var isImeSelected by remember { mutableStateOf(checkImeSelected(context)) }
     var showPreviewKeyboard by remember { mutableStateOf(false) }
     var showUnicodeDialog by remember { mutableStateOf(false) }
+    var showDictDialog by remember { mutableStateOf(false) }
     var unicodeTargetSlot by remember { mutableStateOf<Pair<Int, Int>?>(null) }
 
     var testValue by remember { mutableStateOf(TextFieldValue("Привет! Проверьте раскладки, F1–F12 и Unicode ✨")) }
@@ -464,6 +472,10 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
             override fun copyToSystemClipboard(text: String) {
                 runCatching { clipboardManager.setPrimaryClip(ClipData.newPlainText("Клавиша", text)) }
                 scope.launch { runCatching { app.container.clipboardRepository.addClip(text) } }
+            }
+
+            override fun hideKeyboard() {
+                showPreviewKeyboard = false
             }
         }
     }
@@ -780,6 +792,12 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                                 Text(if (showPreviewKeyboard) "Скрыть клавиатуру" else "Показать клавиатуру", fontSize = 12.sp)
                             }
                             OutlinedButton(
+                                onClick = { showDictDialog = true },
+                                modifier = Modifier.testTag("main_open_dict_btn")
+                            ) {
+                                Icon(Icons.Filled.MenuBook, contentDescription = "Редактор словаря", modifier = Modifier.size(16.dp))
+                            }
+                            OutlinedButton(
                                 onClick = {
                                     showPreviewKeyboard = true
                                     scope.launch {
@@ -860,7 +878,97 @@ private fun CompanionHomeScreen(app: KlavishaApp) {
                     onClearLearnedData = {
                         app.container.predictionEngine.clearLearnedData()
                     },
+                    dictionaryWords = dictWords,
+                    dictionaryBigrams = dictBigrams,
+                    onSaveDictWord = { word, lang, freq, origNorm, origLang ->
+                        scope.launch {
+                            app.container.predictionRepository.saveWord(word, lang, freq, origNorm, origLang)
+                        }
+                    },
+                    onDeleteDictWord = { norm, lang ->
+                        scope.launch {
+                            app.container.predictionRepository.deleteWord(norm, lang)
+                        }
+                    },
+                    onSaveDictBigram = { prev, next, lang, freq, orig ->
+                        scope.launch {
+                            app.container.predictionRepository.saveBigram(prev, next, lang, freq, orig)
+                        }
+                    },
+                    onDeleteDictBigram = { prev, next, lang ->
+                        scope.launch {
+                            app.container.predictionRepository.deleteBigram(prev, next, lang)
+                        }
+                    },
+                    onClearDictByLang = { lang ->
+                        scope.launch {
+                            app.container.predictionRepository.clearByLang(lang)
+                        }
+                    },
                     modifier = Modifier.windowInsetsPadding(WindowInsets.navigationBars)
+                )
+            }
+        }
+    }
+
+    if (showDictDialog) {
+        val isSysDark = isSystemInDarkTheme()
+        val palette = remember(settings, isSysDark) {
+            BuiltInThemes.resolve(settings, isSysDark)
+        }
+        Dialog(
+            onDismissRequest = { showDictDialog = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            Surface(
+                shape = RoundedCornerShape(14.dp),
+                color = palette.chassisColor,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 24.dp)
+                    .height(480.dp)
+                    .border(1.dp, palette.borderColor.copy(alpha = 0.7f), RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(14.dp))
+            ) {
+                DictionaryEditorOverlay(
+                    words = dictWords,
+                    bigrams = dictBigrams,
+                    enabledLanguages = settings.enabledLanguages,
+                    defaultLangCode = settings.activeLanguageCode,
+                    palette = palette,
+                    onSaveWord = { word, lang, freq, origNorm, origLang ->
+                        scope.launch {
+                            app.container.predictionRepository.saveWord(word, lang, freq, origNorm, origLang)
+                        }
+                    },
+                    onDeleteWord = { norm, lang ->
+                        scope.launch {
+                            app.container.predictionRepository.deleteWord(norm, lang)
+                        }
+                    },
+                    onSaveBigram = { prev, next, lang, freq, orig ->
+                        scope.launch {
+                            app.container.predictionRepository.saveBigram(prev, next, lang, freq, orig)
+                        }
+                    },
+                    onDeleteBigram = { prev, next, lang ->
+                        scope.launch {
+                            app.container.predictionRepository.deleteBigram(prev, next, lang)
+                        }
+                    },
+                    onClearAll = {
+                        app.container.predictionEngine.clearLearnedData()
+                    },
+                    onClearByLang = { lang ->
+                        scope.launch {
+                            app.container.predictionRepository.clearByLang(lang)
+                        }
+                    },
+                    onShowToast = { msg ->
+                        Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                    },
+                    onDismiss = { showDictDialog = false },
+                    compact = false
                 )
             }
         }

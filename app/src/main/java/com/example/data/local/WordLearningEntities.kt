@@ -36,11 +36,20 @@ interface WordLearningDao {
     @Query("SELECT COUNT(*) FROM learned_words")
     fun observeLearnedCount(): Flow<Int>
 
+    @Query("SELECT * FROM learned_words ORDER BY frequency DESC, lastUsedMs DESC")
+    fun observeAllWords(): Flow<List<LearnedWordEntity>>
+
     @Query("SELECT * FROM learned_words WHERE normalized = :normalized AND langCode = :langCode LIMIT 1")
     suspend fun findWord(normalized: String, langCode: String): LearnedWordEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertWord(entity: LearnedWordEntity)
+
+    @Query("DELETE FROM learned_words WHERE normalized = :normalized AND langCode = :langCode")
+    suspend fun deleteWord(normalized: String, langCode: String)
+
+    @Query("DELETE FROM learned_words WHERE langCode = :langCode")
+    suspend fun clearWordsByLang(langCode: String)
 
     @Query(
         """
@@ -62,11 +71,20 @@ interface WordLearningDao {
     )
     suspend fun topWords(langCode: String, limit: Int): List<LearnedWordEntity>
 
+    @Query("SELECT * FROM word_bigrams ORDER BY frequency DESC, lastUsedMs DESC LIMIT 300")
+    fun observeAllBigrams(): Flow<List<WordBigramEntity>>
+
     @Query("SELECT * FROM word_bigrams WHERE prevWord = :prev AND nextWord = :next AND langCode = :langCode LIMIT 1")
     suspend fun findBigram(prev: String, next: String, langCode: String): WordBigramEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertBigram(entity: WordBigramEntity)
+
+    @Query("DELETE FROM word_bigrams WHERE prevWord = :prev AND nextWord = :next AND langCode = :langCode")
+    suspend fun deleteBigram(prev: String, next: String, langCode: String)
+
+    @Query("DELETE FROM word_bigrams WHERE langCode = :langCode")
+    suspend fun clearBigramsByLang(langCode: String)
 
     @Query(
         """

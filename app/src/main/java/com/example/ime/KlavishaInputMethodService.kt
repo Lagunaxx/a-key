@@ -146,6 +146,11 @@ class KlavishaInputMethodService :
             }
         }
 
+        override fun hideKeyboard() {
+            runCatching { requestHideSelf(0) }
+                .onFailure { Log.w(TAG, "requestHideSelf failed", it) }
+        }
+
         override fun getRawKeyEventMeta(): Int = buildMetaState()
     }
 
@@ -209,6 +214,8 @@ class KlavishaInputMethodService :
                 val settings by app.container.settingsRepository.settings.collectAsState(initial = currentSettingsSnapshot)
                 val clipboardItems by app.container.clipboardRepository.items.collectAsState(initial = emptyList())
                 val predictionState by app.container.predictionEngine.uiState.collectAsState()
+                val dictWords by app.container.predictionRepository.allWords.collectAsState(initial = emptyList())
+                val dictBigrams by app.container.predictionRepository.allBigrams.collectAsState(initial = emptyList())
 
                 KeyboardRoot(
                     settings = settings,
@@ -249,6 +256,33 @@ class KlavishaInputMethodService :
                     predictionState = predictionState,
                     onClearLearnedData = {
                         app.container.predictionEngine.clearLearnedData()
+                    },
+                    dictionaryWords = dictWords,
+                    dictionaryBigrams = dictBigrams,
+                    onSaveDictWord = { word, lang, freq, origNorm, origLang ->
+                        serviceScope.launch {
+                            app.container.predictionRepository.saveWord(word, lang, freq, origNorm, origLang)
+                        }
+                    },
+                    onDeleteDictWord = { norm, lang ->
+                        serviceScope.launch {
+                            app.container.predictionRepository.deleteWord(norm, lang)
+                        }
+                    },
+                    onSaveDictBigram = { prev, next, lang, freq, orig ->
+                        serviceScope.launch {
+                            app.container.predictionRepository.saveBigram(prev, next, lang, freq, orig)
+                        }
+                    },
+                    onDeleteDictBigram = { prev, next, lang ->
+                        serviceScope.launch {
+                            app.container.predictionRepository.deleteBigram(prev, next, lang)
+                        }
+                    },
+                    onClearDictByLang = { lang ->
+                        serviceScope.launch {
+                            app.container.predictionRepository.clearByLang(lang)
+                        }
                     },
                     modifier = Modifier.windowInsetsPadding(
                         WindowInsets.navigationBars.union(WindowInsets.displayCutout)

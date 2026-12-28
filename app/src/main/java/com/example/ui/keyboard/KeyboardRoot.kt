@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.KeyboardHide
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Settings
@@ -73,6 +74,8 @@ import com.example.data.ModifierState
 import com.example.data.PredictionUiState
 import com.example.data.ThemeMode
 import com.example.data.local.ClipboardEntity
+import com.example.data.local.LearnedWordEntity
+import com.example.data.local.WordBigramEntity
 import com.example.feedback.FeedbackEngine
 import com.example.ime.KeyboardAction
 import com.example.ime.KeyboardInputBridge
@@ -101,7 +104,14 @@ fun KeyboardRoot(
     modifier: Modifier = Modifier,
     inputContext: InputContextSnapshot = InputContextSnapshot(),
     predictionState: PredictionUiState = PredictionUiState(),
-    onClearLearnedData: () -> Unit = {}
+    onClearLearnedData: () -> Unit = {},
+    dictionaryWords: List<LearnedWordEntity> = emptyList(),
+    dictionaryBigrams: List<WordBigramEntity> = emptyList(),
+    onSaveDictWord: (word: String, langCode: String, frequency: Int, origNorm: String?, origLang: String?) -> Unit = { _, _, _, _, _ -> },
+    onDeleteDictWord: (normalized: String, langCode: String) -> Unit = { _, _ -> },
+    onSaveDictBigram: (prev: String, next: String, langCode: String, frequency: Int, orig: WordBigramEntity?) -> Unit = { _, _, _, _, _ -> },
+    onDeleteDictBigram: (prev: String, next: String, langCode: String) -> Unit = { _, _, _ -> },
+    onClearDictByLang: (langCode: String) -> Unit = {}
 ) {
     val isSysDark = isSystemInDarkTheme()
     val palette = remember(settings, isSysDark) {
@@ -118,6 +128,7 @@ fun KeyboardRoot(
 
     var langMenuOpen by remember { mutableStateOf(false) }
     var inputBarSettingsOpen by remember { mutableStateOf(false) }
+    var dictionaryEditorOpen by remember { mutableStateOf(false) }
     var previewKey by remember { mutableStateOf<String?>(null) }
     var settingsSubTab by remember { mutableIntStateOf(0) }
     var rootCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -217,6 +228,14 @@ fun KeyboardRoot(
                     }
                     onUpdateSettings { it.copy(themeMode = next) }
                     onShowToast("Тема: ${next.title}")
+                    feedback(isSpecial = true)
+                },
+                onHideKeyboard = {
+                    langMenuOpen = false
+                    inputBarSettingsOpen = false
+                    dictionaryEditorOpen = false
+                    activeAltPopup = null
+                    bridge.hideKeyboard()
                     feedback(isSpecial = true)
                 }
             )
@@ -414,6 +433,12 @@ fun KeyboardRoot(
                         settings = settings,
                         palette = palette,
                         initialSection = settingsSubTab,
+                        learnedWordCount = predictionState.learnedWordCount,
+                        onOpenDictionary = {
+                            inputBarSettingsOpen = false
+                            dictionaryEditorOpen = true
+                            feedback(isSpecial = true)
+                        },
                         onUpdateSettings = onUpdateSettings,
                         onPreviewSound = { profile, vol ->
                             feedbackEngine.previewSound(profile, vol)
@@ -534,8 +559,35 @@ fun KeyboardRoot(
                     palette = palette,
                     onUpdateSettings = onUpdateSettings,
                     onClearLearnedData = onClearLearnedData,
+                    onOpenDictionary = {
+                        inputBarSettingsOpen = false
+                        dictionaryEditorOpen = true
+                        feedback(isSpecial = true)
+                    },
                     onShowToast = onShowToast,
                     onDismiss = { inputBarSettingsOpen = false }
+                )
+            }
+        }
+
+        // Inline dictionary editor overlay (safe inside InputMethodService)
+        if (dictionaryEditorOpen) {
+            Box(modifier = Modifier.matchParentSize()) {
+                DictionaryEditorOverlay(
+                    words = dictionaryWords,
+                    bigrams = dictionaryBigrams,
+                    enabledLanguages = enabledLayouts.map { it.code },
+                    defaultLangCode = activeLayout.code,
+                    palette = palette,
+                    onSaveWord = onSaveDictWord,
+                    onDeleteWord = onDeleteDictWord,
+                    onSaveBigram = onSaveDictBigram,
+                    onDeleteBigram = onDeleteDictBigram,
+                    onClearAll = onClearLearnedData,
+                    onClearByLang = onClearDictByLang,
+                    onShowToast = onShowToast,
+                    onDismiss = { dictionaryEditorOpen = false },
+                    compact = true
                 )
             }
         }
@@ -585,7 +637,8 @@ private fun TopModeBar(
     onSelectTab: (KeyboardTab) -> Unit,
     onSelectLanguage: (String) -> Unit,
     onOpenManageLanguages: () -> Unit,
-    onCycleThemeMode: () -> Unit
+    onCycleThemeMode: () -> Unit,
+    onHideKeyboard: () -> Unit
 ) {
     Row(
         modifier = Modifier
@@ -619,19 +672,19 @@ private fun TopModeBar(
                 .background(palette.modifierBg)
                 .clickable { onLangMenuChange(!langMenuOpen) }
                 .semantics { contentDescription = "Язык ввода: $activeLangCode" }
-                .padding(horizontal = 6.dp)
+                .padding(horizontal = 5.dp)
                 .testTag("topbar_lang_btn"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            Icon(Icons.Filled.Language, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(13.dp))
-            Text(activeLangCode, color = palette.modifierText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+            Icon(Icons.Filled.Language, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(12.dp))
+            Text(activeLangCode, color = palette.modifierText, fontSize = 9.5.sp, fontWeight = FontWeight.Bold)
         }
 
         // Theme cycle button (System / Light / Dark)
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(28.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(palette.modifierBg)
                 .clickable(onClick = onCycleThemeMode)
@@ -645,6 +698,25 @@ private fun TopModeBar(
                 ThemeMode.DARK -> Icons.Filled.DarkMode
             }
             Icon(icon, contentDescription = themeMode.title, tint = palette.modifierText, modifier = Modifier.size(15.dp))
+        }
+
+        // Hide / collapse keyboard button
+        Box(
+            modifier = Modifier
+                .size(28.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(palette.modifierBg)
+                .clickable(onClick = onHideKeyboard)
+                .semantics { contentDescription = "Скрыть клавиатуру" }
+                .testTag("topbar_hide_kb_btn"),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.Filled.KeyboardHide,
+                contentDescription = "Скрыть клавиатуру",
+                tint = palette.modifierText,
+                modifier = Modifier.size(15.dp)
+            )
         }
     }
 }

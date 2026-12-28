@@ -22,6 +22,20 @@ class PredictionRepository(private val dao: WordLearningDao) {
             emit(0)
         }
 
+    val allWords: Flow<List<LearnedWordEntity>> = dao.observeAllWords()
+        .catch { e ->
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Failed observing learned words", e)
+            emit(emptyList())
+        }
+
+    val allBigrams: Flow<List<WordBigramEntity>> = dao.observeAllBigrams()
+        .catch { e ->
+            if (e is CancellationException) throw e
+            Log.e(TAG, "Failed observing bigrams", e)
+            emit(emptyList())
+        }
+
     suspend fun getLocalSuggestions(
         activeWord: String,
         previousWord: String,
@@ -124,6 +138,110 @@ class PredictionRepository(private val dao: WordLearningDao) {
         tokens.take(12).forEach { token ->
             learnWord(token, prev, langCode)
             prev = token
+        }
+    }
+
+    suspend fun saveWord(
+        word: String,
+        langCode: String,
+        frequency: Int,
+        originalNormalized: String? = null,
+        originalLangCode: String? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val display = word.trim()
+        if (display.isEmpty() || display.length > 48) return@withContext false
+        val norm = display.lowercase()
+        val lang = langCode.trim().uppercase().ifEmpty { "RU" }
+        val freq = frequency.coerceIn(1, 9999)
+        try {
+            if (originalNormalized != null && originalLangCode != null &&
+                (originalNormalized != norm || originalLangCode.uppercase() != lang)
+            ) {
+                dao.deleteWord(originalNormalized, originalLangCode.uppercase())
+            }
+            dao.upsertWord(
+                LearnedWordEntity(
+                    normalized = norm,
+                    langCode = lang,
+                    displayWord = display,
+                    frequency = freq,
+                    lastUsedMs = System.currentTimeMillis()
+                )
+            )
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save word", e)
+            false
+        }
+    }
+
+    suspend fun deleteWord(normalized: String, langCode: String) = withContext(Dispatchers.IO) {
+        try {
+            dao.deleteWord(normalized, langCode.uppercase())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete word", e)
+        }
+    }
+
+    suspend fun saveBigram(
+        prevWord: String,
+        nextWord: String,
+        langCode: String,
+        frequency: Int,
+        original: WordBigramEntity? = null
+    ): Boolean = withContext(Dispatchers.IO) {
+        val prev = prevWord.trim().lowercase()
+        val next = nextWord.trim().lowercase()
+        if (prev.isEmpty() || next.isEmpty() || prev.length > 48 || next.length > 48) return@withContext false
+        val lang = langCode.trim().uppercase().ifEmpty { "RU" }
+        val freq = frequency.coerceIn(1, 9999)
+        try {
+            if (original != null &&
+                (original.prevWord != prev || original.nextWord != next || original.langCode.uppercase() != lang)
+            ) {
+                dao.deleteBigram(original.prevWord, original.nextWord, original.langCode.uppercase())
+            }
+            dao.upsertBigram(
+                WordBigramEntity(
+                    prevWord = prev,
+                    nextWord = next,
+                    langCode = lang,
+                    frequency = freq,
+                    lastUsedMs = System.currentTimeMillis()
+                )
+            )
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to save bigram", e)
+            false
+        }
+    }
+
+    suspend fun deleteBigram(prevWord: String, nextWord: String, langCode: String) = withContext(Dispatchers.IO) {
+        try {
+            dao.deleteBigram(prevWord, nextWord, langCode.uppercase())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to delete bigram", e)
+        }
+    }
+
+    suspend fun clearByLang(langCode: String) = withContext(Dispatchers.IO) {
+        val lang = langCode.uppercase()
+        try {
+            dao.clearBigramsByLang(lang)
+            dao.clearWordsByLang(lang)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to clear dictionary for $lang", e)
         }
     }
 

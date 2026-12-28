@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
@@ -268,6 +269,7 @@ fun InputBarSettingsOverlay(
     palette: KeyboardThemePalette,
     onUpdateSettings: ((KeyboardSettings) -> KeyboardSettings) -> Unit,
     onClearLearnedData: () -> Unit,
+    onOpenDictionary: () -> Unit = {},
     onShowToast: (String) -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
@@ -529,25 +531,41 @@ fun InputBarSettingsOverlay(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Выучено слов локально: ${predictionState.learnedWordCount}",
+                    text = "Слов: ${predictionState.learnedWordCount}",
                     color = palette.keyText,
-                    fontSize = 10.5.sp
+                    fontSize = 10.5.sp,
+                    modifier = Modifier.weight(1f)
                 )
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(palette.modifierBg)
-                        .clickable {
-                            onClearLearnedData()
-                            onShowToast("Словарь обучения очищен")
-                        }
-                        .testTag("clear_learned_words_btn")
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(12.dp))
-                    Text("Сбросить", color = palette.modifierText, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(palette.accent.copy(alpha = 0.16f))
+                            .clickable(onClick = onOpenDictionary)
+                            .testTag("open_dictionary_from_bar_btn")
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(Icons.Filled.MenuBook, contentDescription = null, tint = palette.accent, modifier = Modifier.size(12.dp))
+                        Text("Словарь", color = palette.accent, fontSize = 9.5.sp, fontWeight = FontWeight.SemiBold)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(palette.modifierBg)
+                            .clickable {
+                                onClearLearnedData()
+                                onShowToast("Словарь обучения очищен")
+                            }
+                            .testTag("clear_learned_words_btn")
+                            .padding(horizontal = 7.dp, vertical = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(Icons.Filled.DeleteSweep, contentDescription = null, tint = palette.modifierText, modifier = Modifier.size(12.dp))
+                        Text("Сбросить", color = palette.modifierText, fontSize = 9.5.sp, fontWeight = FontWeight.Medium)
+                    }
                 }
             }
             Spacer(Modifier.height(2.dp))
